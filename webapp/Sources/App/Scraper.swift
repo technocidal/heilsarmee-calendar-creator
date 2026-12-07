@@ -137,7 +137,7 @@ enum Scraper {
                     title = "\(timeText[r]) \(title)"
                 }
             }
-            events.append(HaEvent(start: dt ?? "", title: title))
+            events.append(HaEvent(start: dt, title: title))
         }
         return events
     }
