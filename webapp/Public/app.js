@@ -6,8 +6,8 @@ import fontkit from "https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/+esm";
 const GERMAN_MONTHS = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
 // A3 landscape 420×297mm at 96dpi ≈ 1587×1123px; A4 landscape 297×210mm ≈ 1123×794px
 const PAPER = {
-  A3: { w: 1587, h: 1123, mmW: 420, mmH: 297, fontTitle: 15, fontHeader: 10, fontDay: 9,  fontEvent: 8  },
-  A4: { w: 1123, h: 794,  mmW: 297, mmH: 210, fontTitle: 13, fontHeader: 8.5, fontDay: 7, fontEvent: 7 },
+  A3: { w: 1587, h: 1123, mmW: 420, mmH: 297, fontTitle: 15, fontHeader: 10, fontDay: 11, fontEvent: 8  },
+  A4: { w: 1123, h: 794,  mmW: 297, mmH: 210, fontTitle: 13, fontHeader: 8.5, fontDay: 9, fontEvent: 7 },
 };
 const JPG_PIXEL_RATIO = 3;   // same 3× quality as before
 const PREVIEW_RATIO = 0.45;  // low-res preview images
@@ -376,11 +376,11 @@ async function drawMonthVector(pdfDoc, fonts, month, label, allEvents, paper, op
       const cellX = mX + c * colW;
       const cellTop = bodyTop - r * rowH;
       const cellBot = cellTop - rowH;
-      // day number
+      // day number (slightly larger, with a bit more room before the first event)
       page.drawText(String(dayNum), { x: cellX + 3, y: cellTop - ds - 2.5, size: ds, font });
       // events
       const key = `${yy}-${String(mo).padStart(2,"0")}-${String(dayNum).padStart(2,"0")}`;
-      let pillY = cellTop - ds - 4;
+      let pillY = cellTop - ds - 7;
       for (const ev of (byDate[key] || [])) {
         const m = opts.show_time ? ev.title.match(/^(\d{2}:\d{2})\s+(.*)$/) : null;
         const time = m ? m[1] : null;
