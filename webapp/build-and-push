@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Build and push the ha-kalender image to GHCR.
+# Run from the webapp/ directory.
+set -euo pipefail
+
+IMAGE="ghcr.io/technocidal/ha-kalender"
+TAG="${1:-latest}"
+
+docker login ghcr.io
+
+docker buildx build \
+  --platform linux/amd64 \
+  -t "${IMAGE}:${TAG}" \
+  --push \
+  .
+
+echo "✓ Pushed ${IMAGE}:${TAG}"
+echo "Watchtower on ialmenos will pick it up automatically (poll interval: 60s)."

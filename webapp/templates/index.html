@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Heilsarmee Kalender</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style id="print-page-size">@page { margin: 0; }</style>
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.20/index.global.min.js"></script>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>Heilsarmee Kalender</h1>
+      <p class="subtitle">Monatskalender als PDF &amp; JPG — alles läuft in deinem Browser</p>
+    </header>
+
+    <form id="gen-form">
+      <div class="field">
+        <label for="corps_select">Korps / Gemeinde</label>
+        <select id="corps_select">
+          <option value="">Lade Liste…</option>
+        </select>
+      </div>
+
+      <div class="field hidden" id="custom_url_field">
+        <label for="site_url">Eigene Terminseite (URL)</label>
+        <input type="url" id="site_url" placeholder="https://www.heilsarmee.de/leipzig/termineveranstaltungen.html">
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label>Von</label>
+          <div class="row">
+            <div class="field"><select id="start_year"></select></div>
+            <div class="field"><select id="start_month"></select></div>
+          </div>
+        </div>
+        <div class="field">
+          <label>Bis</label>
+          <div class="row">
+            <div class="field"><select id="end_year"></select></div>
+            <div class="field"><select id="end_month"></select></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="paper">Papierformat</label>
+          <select id="paper">
+            <option value="A3" selected>A3 (quer)</option>
+            <option value="A4">A4 (quer)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="format">Ausgabe</label>
+          <select id="format">
+            <option value="both" selected>PDF + JPG</option>
+            <option value="pdf">Nur PDF</option>
+            <option value="jpg">Nur JPG</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="title">Titel (optional)</label>
+        <input type="text" id="title" placeholder="z.B. Dezember 2026">
+      </div>
+
+      <div class="row checkboxes">
+        <label><input type="checkbox" id="show_time" checked> Uhrzeiten anzeigen</label>
+        <label><input type="checkbox" id="show_title" checked> Monatstitle anzeigen</label>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" id="preview-btn" class="btn-secondary">Vorschau laden</button>
+        <button type="submit" id="submit-btn">Kalender erstellen</button>
+      </div>
+    </form>
+
+    <div id="status" class="hidden">
+      <p id="status-message">…</p>
+    </div>
+
+    <div id="preview" class="hidden">
+      <h2>Vorschau <span id="preview-count" class="preview-count"></span></h2>
+      <div id="preview-gallery"></div>
+      <div class="btn-row download-row hidden" id="download-row">
+        <button type="button" id="jpg-btn" class="btn-secondary">⬇ JPG herunterladen</button>
+        <button type="button" id="pdf-btn">⬇ PDF herunterladen</button>
+      </div>
+      <p class="print-alt hidden" id="print-alt">
+        <button type="button" id="print-btn" class="link-btn">…oder im Druckdialog als Vektor-PDF drucken</button>
+      </p>
+    </div>
+  </main>
+
+  <!-- offscreen full-resolution render targets for JPG capture -->
+  <div id="render-root" aria-hidden="true"></div>
+  <!-- print-only pages for window.print() -->
+  <div id="print-root"></div>
+
+  <script>window.DEFAULT_MONTH = "{{ default_month }}";</script>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

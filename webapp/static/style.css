@@ -1,0 +1,145 @@
+:root {
+  --red: #c8102e;
+  --teal: #00486a;
+  --bg: #f5f5f7;
+  --card: #ffffff;
+  --text: #1d1d1f;
+  --muted: #6e6e73;
+  --border: #d2d2d7;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+}
+
+.container {
+  background: var(--card);
+  border-radius: 16px;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+  padding: 2rem;
+  width: 100%;
+  max-width: 560px;
+}
+
+header { text-align: center; margin-bottom: 1.5rem; }
+
+h1 { color: var(--red); font-size: 1.6rem; }
+.subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 0.25rem; }
+
+.field { margin-bottom: 1rem; display: flex; flex-direction: column; }
+.field label { font-size: 0.85rem; font-weight: 600; margin-bottom: 0.3rem; color: var(--muted); }
+
+.field input, .field select {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 1rem;
+  background: #fff;
+  color: var(--text);
+  width: 100%;
+}
+.field input:focus, .field select:focus {
+  outline: 2px solid var(--teal);
+  outline-offset: -1px;
+  border-color: var(--teal);
+}
+
+.row { display: flex; gap: 0.75rem; }
+.row .field { flex: 1; min-width: 0; }
+
+.checkboxes { flex-direction: row; gap: 1.25rem; align-items: center; flex-wrap: wrap; }
+.checkboxes label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; cursor: pointer; }
+
+.btn-row { display: flex; gap: 0.75rem; margin-top: 0.5rem; }
+
+button {
+  padding: 0.75rem 1rem;
+  border: none;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+#submit-btn, #pdf-btn { flex: 1; background: var(--red); color: #fff; }
+#submit-btn:hover:not(:disabled), #pdf-btn:hover:not(:disabled) { opacity: 0.9; }
+
+.btn-secondary { background: var(--teal); color: #fff; white-space: nowrap; }
+.btn-secondary:hover:not(:disabled) { opacity: 0.9; }
+
+#status { margin-top: 1.5rem; }
+#status-message { font-size: 0.9rem; color: var(--muted); }
+
+#preview { margin-top: 1.5rem; }
+#preview h2 { font-size: 1.1rem; color: var(--teal); margin-bottom: 0.75rem; }
+.preview-count { font-weight: 400; font-size: 0.85rem; color: var(--muted); }
+#preview-gallery { display: flex; flex-direction: column; gap: 1.25rem; margin-bottom: 1rem; }
+.preview-item { margin: 0; }
+.preview-item figcaption { font-size: 0.9rem; font-weight: 600; margin-bottom: 0.35rem; }
+.preview-item img { width: 100%; border-radius: 8px; border: 1px solid var(--border); display: block; }
+.download-row { margin-top: 0.5rem; }
+.print-alt { margin-top: 0.5rem; text-align: center; }
+.link-btn {
+  background: none; color: var(--teal); font-weight: 500; font-size: 0.85rem;
+  padding: 0.25rem; text-decoration: underline; border-radius: 0;
+}
+.link-btn:hover { opacity: 0.75; }
+
+.hidden { display: none !important; }
+
+/* offscreen full-res capture targets — explicit width so FullCalendar's
+   column-width sync sees a real layout width (shrink-to-fit would be 0) */
+#render-root { position: absolute; left: -20000px; top: 0; width: 1700px; }
+
+/* print pages stay laid out offscreen (never display:none — that would give
+   FullCalendar a 0-width container) and are only moved into view when printing */
+#print-root { position: absolute; left: -20000px; top: 0; width: 1700px; }
+
+@media print {
+  html, body { margin: 0 !important; padding: 0 !important; background: #fff; display: block; }
+  body > .container { display: none !important; }
+  #render-root { display: none !important; }
+  #print-root {
+    display: block !important;
+    position: static !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  /* force colors even when the dialog's "Background graphics" is off */
+  .cal-page, .cal-page * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .print-page { page-break-after: always; page-break-inside: avoid; overflow: hidden; margin: 0; }
+  .print-page:last-child { page-break-after: auto; }
+}
+
+/* ── Mobile: full-bleed, no centered card ── */
+@media (max-width: 640px) {
+  body { padding: 0; display: block; }
+  .container {
+    max-width: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 1.25rem 1rem 2rem;
+    min-height: 100vh;
+  }
+  header { text-align: left; }
+  h1 { font-size: 1.4rem; }
+  .btn-row { flex-direction: column; }
+  .btn-secondary, #submit-btn, #pdf-btn, #jpg-btn { width: 100%; }
+}
