@@ -31,13 +31,18 @@ A client-side webapp (`webapp/`) lets anyone pick a Heilsarmee corps (all 46
 listed via the official interactive-map API) and download PDF + JPG calendars.
 Deployed on **ialmenos** at `https://ha-kalender.technocidal.com`.
 
-**Architecture:** the server is a thin Flask proxy — it only scrapes the event
-list (heilsarmee.de blocks cross-origin fetches) and serves static files.
-All rendering happens in the visitor's browser: FullCalendar renders the month,
-`html-to-image` produces the JPG (3× resolution), and the PDF is the browser's
-native print dialog (`@page { size: A3 landscape }`, vector quality). Scraped
-events are cached server-side for 2 h. Server footprint: ~30 MB RAM, no
-Playwright/Chromium needed.
+**Architecture:** the backend is a thin **Vapor 5 (Swift)** server — it only
+scrapes the event list (heilsarmee.de blocks cross-origin fetches, parsed with
+SwiftSoup) and serves the static client. All rendering happens in the visitor's
+browser: FullCalendar renders the month, `html-to-image` produces the JPG (3×
+resolution), and the PDF is drawn as true vector via pdf-lib (exact A3/A4
+landscape, one page per month). Scraped events are cached in-memory for 2 h.
+No Playwright/Chromium needed.
+
+```bash
+cd webapp
+swift run App serve --hostname 0.0.0.0 --port 8080   # local dev
+```
 
 ### Build & push
 

@@ -1,16 +1,15 @@
-# Thin server: static files + JSON scraping proxy. No Playwright — rendering is client-side.
-FROM python:3.13-slim
+# Multi-stage build: compile Vapor app, ship slim runtime with Public/ assets
+FROM swift:6.4-jammy AS build
+WORKDIR /build
+COPY Package.swift Package.resolved* ./
+RUN swift package resolve
+COPY . .
+RUN swift build -c release --product App --static-swift-stdlib
 
+FROM swift:6.4-jammy-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY app.py scraper.py ./
-COPY templates ./templates
-COPY static ./static
-
-ENV PYTHONUNBUFFERED=1 PORT=8080
+COPY --from=build /build/.build/release/App /app/App
+COPY --from=build /build/Public /app/Public
 EXPOSE 8080
-
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "4", "--timeout", "120", "app:app"]
+CMD ["./App", "serve", "--hostname", "0.0.0.0", "--port", "8080"]
