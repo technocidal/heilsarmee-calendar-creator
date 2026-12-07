@@ -74,6 +74,8 @@ function setStatus(msg, isError = false) {
   $("status-message").style.color = isError ? "#c8102e" : "";
 }
 
+// TelemetryDeck pageviews are sent automatically by the websdk <script> in index.html.
+
 // ── Year/month dropdowns ─────────────────────────────────────────────────────
 {
   const now = new Date();
