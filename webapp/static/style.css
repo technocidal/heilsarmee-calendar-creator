@@ -89,6 +89,11 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .preview-item figcaption { font-size: 0.9rem; font-weight: 600; margin-bottom: 0.35rem; }
 .preview-item img { width: 100%; border-radius: 8px; border: 1px solid var(--border); display: block; }
 .download-row { margin-top: 0.5rem; }
+.icon {
+  width: 1em; height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.15em;
+}
 .print-alt { margin-top: 0.5rem; text-align: center; }
 .link-btn {
   background: none; color: var(--teal); font-weight: 500; font-size: 0.85rem;
