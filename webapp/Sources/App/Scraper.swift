@@ -128,7 +128,7 @@ enum Scraper {
         var events: [HaEvent] = []
         for row in try doc.select(".listing-row--event").array() {
             guard let timeEl = try? row.select("time").first() else { continue }
-            let dt = try? timeEl.attr("datetime") ?? ""
+            let dt = (try? timeEl.attr("datetime")) ?? ""
             let headline = try? row.select(".listing-row__headline").first()?.text()
             var title = (headline ?? (try? row.text()))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if showTime, let attributed = try? timeEl.text() {
