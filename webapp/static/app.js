@@ -104,7 +104,11 @@ fetch("/api/corps")
     for (const c of corps) {
       const o = document.createElement("option");
       o.value = c.url;
-      o.textContent = `${c.city} — ${c.name.replace(/^(Gemeinde|Die Heilsarmee in)\s*/i, "")}`;
+      const cleaned = c.name.replace(/^(Gemeinde|Die Heilsarmee in)\s*/i, "").trim();
+      // avoid "Dresden — Dresden": if the name is just the city, show the city once
+      o.textContent = cleaned.toLowerCase() === c.city.toLowerCase()
+        ? c.city
+        : `${c.city} — ${cleaned}`;
       corpsSelect.appendChild(o);
     }
     const leipzig = corps.find(c => c.slug === "leipzig");
@@ -240,15 +244,31 @@ async function showPreview() {
 }
 
 // ── JPG download (full 3× res) ───────────────────────────────────────────────
+function triggerDownload(dataUrl, filename) {
+  // iOS Safari ignores a.download on data: URLs and chokes on multi-MB data URLs —
+  // convert to a Blob object URL first, which downloads reliably on mobile
+  const a = document.createElement("a");
+  a.download = filename;
+  if (dataUrl.startsWith("data:")) {
+    const [meta, b64] = dataUrl.split(",");
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    a.href = URL.createObjectURL(new Blob([bytes], { type: meta.split(":")[1].split(";")[0] }));
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } else {
+    a.href = dataUrl;
+    a.click();
+  }
+}
+
 async function downloadJpgs() {
   for (const { label, node } of renderNodes) {
     setStatus(`JPG: ${label}…`);
     const dataUrl = await toJpeg(node, { pixelRatio: JPG_PIXEL_RATIO, quality: 0.98, backgroundColor: "#ffffff" });
-    const a = document.createElement("a");
-    a.download = label.replace(/\s+/g, "_") + ".jpg";
-    a.href = dataUrl;
-    a.click();
-    await new Promise(r => setTimeout(r, 300)); // let each download start
+    triggerDownload(dataUrl, label.replace(/\s+/g, "_") + ".jpg");
+    await new Promise(r => setTimeout(r, 500)); // let each download start
   }
 }
 
