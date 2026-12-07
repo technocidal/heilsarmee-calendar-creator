@@ -25,6 +25,38 @@ python3 generate_pdf.py --help
 3. **Shrink-to-fit** — if a dense month overflows A3 height, a second render pass widens the viewport so the scaled-down content still fills the full page width
 4. **Save** — individual month PDFs are saved with names like `2026-05 Kalender.pdf`
 
+## Webapp
+
+A client-side webapp (`webapp/`) lets anyone pick a Heilsarmee corps (all 46
+listed via the official interactive-map API) and download PDF + JPG calendars.
+Deployed on **ialmenos** at `https://ha-kalender.technocidal.com`.
+
+**Architecture:** the server is a thin Flask proxy — it only scrapes the event
+list (heilsarmee.de blocks cross-origin fetches) and serves static files.
+All rendering happens in the visitor's browser: FullCalendar renders the month,
+`html-to-image` produces the JPG (3× resolution), and the PDF is the browser's
+native print dialog (`@page { size: A3 landscape }`, vector quality). Scraped
+events are cached server-side for 2 h. Server footprint: ~30 MB RAM, no
+Playwright/Chromium needed.
+
+### Build & push
+
+```bash
+cd webapp
+./build-and-push            # pushes ghcr.io/technocidal/ha-kalender:latest
+```
+
+Watchtower on ialmenos picks up the new image automatically. The Caddyfile and
+`docker-compose.yml` in `../infrastructure/ialmenos/` are already wired up.
+
+### Run locally
+
+```bash
+cd webapp
+pip install -r requirements.txt
+python3 app.py              # → http://localhost:8080
+```
+
 <a href="https://0rwx.com">
     <img src="https://0rwx.com/static/AI-W.png" width="44"/>
 </a>
