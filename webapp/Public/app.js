@@ -407,14 +407,16 @@ async function drawMonthVector(pdfDoc, fonts, month, label, allEvents, paper, op
   }
 }
 
+let cachedFontBytes = null;
 async function loadFonts(doc) {
   // embed real TTFs (full Unicode incl. umlauts) — standard Type1 fonts render
   // unreliably in some viewers and produce duplicate resources in pdf-lib
   doc.registerFontkit(fontkit);
-  const [reg, bold] = await Promise.all([
+  cachedFontBytes ||= await Promise.all([
     fetch("https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans.ttf").then(r => r.arrayBuffer()),
     fetch("https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans-Bold.ttf").then(r => r.arrayBuffer()),
   ]);
+  const [reg, bold] = cachedFontBytes;
   return {
     regular: await doc.embedFont(reg),
     bold: await doc.embedFont(bold),
