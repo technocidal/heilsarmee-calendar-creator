@@ -1,66 +1,47 @@
-# Heilsarmee Leipzig Calendar PDF Generator
+# Heilsarmee Calendar
 
-Scrapes the public event list from [heilsarmee.de/leipzig](https://www.heilsarmee.de/leipzig/termineveranstaltungen.html?view=list) and renders **one print-ready A3 landscape PDF per month** using FullCalendar.
-
-## Usage
-
-```bash
-python3 generate_pdf.py --help
-```
-
-- `--paper A3|A4` — paper size (default: A3)
-- `--font-title`, `--font-header`, `--font-day`, `--font-event` — override default font sizes
-- `--list-path PATH` — URL path to the event list
-- `--out-dir DIR` — output directory (default: output)
-- `--start YYYY-MM` — first month (default: current month)
-- `--end YYYY-MM` — last month (default: same as --start)
-- `--no-time` — hide event times
-- `--no-title` — hide the month title
-- `--title TEXT` — custom title text (default: German month name + year)
+Webapp that turns the public event list of any Heilsarmee corps on
+[heilsarmee.de](https://www.heilsarmee.de) into print-ready monthly calendars
+(PDF + JPG). Live at **https://ha-kalender.technocidal.com**.
 
 ## How it works
 
-1. **Scrape** — `requests` + `BeautifulSoup` fetch all paginated upcoming events from the public list view (no login required)
-2. **Render** — each month is rendered as a FullCalendar `dayGridMonth` page inside a headless Chromium (Playwright), styled to match the site's colours (`#c8102e` red, `#00486a` teal)
-3. **Shrink-to-fit** — if a dense month overflows A3 height, a second render pass widens the viewport so the scaled-down content still fills the full page width
-4. **Save** — individual month PDFs are saved with names like `2026-05 Kalender.pdf`
+1. **Pick a corps** — all 46 locations come from heilsarmee.de's official
+   interactive-map API, or paste a custom event-list URL
+2. **Scrape** — the Vapor 5 (Swift) backend fetches the paginated public event
+   list (heilsarmee.de sends no CORS headers, so this must happen server-side).
+   Results are cached in **Valkey** for 2 h
+3. **Render — in your browser**: FullCalendar draws the month, `html-to-image`
+   produces the JPG (3× resolution), and pdf-lib draws a **true vector PDF**
+   (exact A3/A4 landscape, one page per month, embedded DejaVu fonts, selectable
+   text). No server-side rendering, no Playwright
 
-## Webapp
+The backend is a thin proxy + static file server; all rendering is client-side.
 
-A client-side webapp (`webapp/`) lets anyone pick a Heilsarmee corps (all 46
-listed via the official interactive-map API) and download PDF + JPG calendars.
-Deployed on **ialmenos** at `https://ha-kalender.technocidal.com`.
-
-**Architecture:** the backend is a thin **Vapor 5 (Swift)** server — it only
-scrapes the event list (heilsarmee.de blocks cross-origin fetches, parsed with
-SwiftSoup) and serves the static client. All rendering happens in the visitor's
-browser: FullCalendar renders the month, `html-to-image` produces the JPG (3×
-resolution), and the PDF is drawn as true vector via pdf-lib (exact A3/A4
-landscape, one page per month). Scraped events are cached in-memory for 2 h.
-No Playwright/Chromium needed.
+## Run locally
 
 ```bash
 cd webapp
-swift run App serve --hostname 0.0.0.0 --port 8080   # local dev
+swift run App serve --hostname 0.0.0.0 --port 8080
+# optional: VALKEY_URL=redis://localhost:6379 for a shared cache
+# valkey: docker run -d -p 6379:6379 valkey/valkey:8
 ```
 
-### Build & push
+Tests: `swift test` (in `webapp/`).
 
-```bash
-cd webapp
-./build-and-push            # pushes ghcr.io/technocidal/ha-kalender:latest
-```
+## Deploy
 
-Watchtower on ialmenos picks up the new image automatically. The Caddyfile and
-`docker-compose.yml` in `../infrastructure/ialmenos/` are already wired up.
+CI (`.github/workflows/ci.yml`) runs tests and publishes
+`ghcr.io/technocidal/ha-kalender` on every push (`latest` on main, semver on
+`v*.*.*` tags). On **ialmenos** the service runs behind Caddy
+(`ha-kalender.technocidal.com`) with Watchtower auto-updates; Valkey runs as a
+sidecar container. See `../infrastructure/ialmenos/`.
 
-### Run locally
+## Print margins
 
-```bash
-cd webapp
-pip install -r requirements.txt
-python3 app.py              # → http://localhost:8080
-```
+Pages use 8mm top / 10mm sides / 14mm bottom — safely beyond the ~4.2mm
+worst-case printer hardware margin (Brother/Epson specs) and the 13mm prepress
+minimum (IngramSpark), so nothing gets clipped on printouts.
 
 <a href="https://0rwx.com">
     <img src="https://0rwx.com/static/AI-W.png" width="44"/>

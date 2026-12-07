@@ -9,6 +9,7 @@ let package = Package(
     dependencies: [
         // Vapor 5 (currently beta-tagged on main; stable 4.x tags top out at 4.99.x)
         .package(url: "https://github.com/vapor/vapor.git", exact: "5.0.0-beta.6"),
+        .package(url: "https://github.com/valkey-io/valkey-swift.git", from: "1.6.0"),
         .package(url: "https://github.com/scinfu/SwiftSoup.git", from: "2.8.0"),
     ],
     targets: [
@@ -16,6 +17,7 @@ let package = Package(
             name: "App",
             dependencies: [
                 .product(name: "Vapor", package: "vapor"),
+                .product(name: "Valkey", package: "valkey-swift"),
                 .product(name: "SwiftSoup", package: "SwiftSoup"),
             ],
             swiftSettings: [

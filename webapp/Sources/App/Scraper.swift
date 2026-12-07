@@ -71,7 +71,7 @@ enum Scraper {
     }
 
     static func fetchCorps(_ client: Client) async throws -> [Corps] {
-        if let cached: [Corps] = await TTLCache.shared.get("corps", as: [Corps].self) {
+        if let cached: [Corps] = await Cache.shared.get("corps", as: [Corps].self) {
             return cached
         }
         // The API needs Accept: application/json or it redirects to a .html page
@@ -91,14 +91,14 @@ enum Scraper {
                 url: "https://www.heilsarmee.de/\(slug)/termineveranstaltungen.html"
             )
         }.sorted { ($0.city.lowercased(), $0.name.lowercased()) < ($1.city.lowercased(), $1.name.lowercased()) }
-        await TTLCache.shared.set("corps", corps)
+        await Cache.shared.set("corps", corps)
         return corps
     }
 
     static func scrapeEvents(_ client: Client, siteURL: String, showTime: Bool) async throws -> [HaEvent] {
         let (base, path) = try parseSiteURL(siteURL)
         let cacheKey = "events:\(base)\(path):\(showTime)"
-        if let cached: [HaEvent] = await TTLCache.shared.get(cacheKey, as: [HaEvent].self) {
+        if let cached: [HaEvent] = await Cache.shared.get(cacheKey, as: [HaEvent].self) {
             return cached
         }
 
@@ -119,7 +119,7 @@ enum Scraper {
             if p > pages { break }
             events += try parseEvents(html: await fetchPage(p), showTime: showTime)
         }
-        await TTLCache.shared.set(cacheKey, events)
+        await Cache.shared.set(cacheKey, events)
         return events
     }
 
