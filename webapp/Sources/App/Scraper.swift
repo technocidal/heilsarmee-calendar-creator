@@ -115,9 +115,28 @@ enum Scraper {
             .max()) ?? 1
 
         var events = try parseEvents(html: first, showTime: showTime)
-        for p in 2...max(pages, 2) {
-            if p > pages { break }
-            events += try parseEvents(html: await fetchPage(p), showTime: showTime)
+        if pages > 1 {
+            // fetch remaining pages in bounded batches of 4, preserving page order
+            let rest: [HaEvent] = try await withThrowingTaskGroup(of: (Int, [HaEvent]).self) { group in
+                var pending: [Int] = []
+                var results: [(Int, [HaEvent])] = []
+                var nextPage = 2
+                func fill() {
+                    while pending.count < 4, nextPage <= pages {
+                        let p = nextPage; nextPage += 1
+                        pending.append(p)
+                        group.addTask { (p, try parseEvents(html: await fetchPage(p), showTime: showTime)) }
+                    }
+                }
+                fill()
+                while let (idx, evs) = try await group.next() {
+                    results.append((idx, evs))
+                    pending.removeAll { $0 == idx }
+                    fill()
+                }
+                return results.sorted { $0.0 < $1.0 }.flatMap { $0.1 }
+            }
+            events += rest
         }
         await Cache.shared.set(cacheKey, events)
         return events
