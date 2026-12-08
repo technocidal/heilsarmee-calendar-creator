@@ -111,8 +111,10 @@ fetch("/api/corps")
         : `${c.city} — ${cleaned}`;
       corpsSelect.appendChild(o);
     }
-    const leipzig = corps.find(c => c.slug === "leipzig");
-    if (leipzig) corpsSelect.value = leipzig.url;
+    // preselect via ?corps=<slug> (e.g. ?corps=leipzig), default Leipzig
+    const wanted = new URLSearchParams(location.search).get("corps") || "leipzig";
+    const match = corps.find(c => c.slug === wanted) || corps.find(c => c.slug === "leipzig");
+    if (match) corpsSelect.value = match.url;
   })
   .catch(() => { corpsSelect.innerHTML = '<option value="__custom__">— Eigene URL eingeben —</option>'; });
 
