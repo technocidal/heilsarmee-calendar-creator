@@ -726,16 +726,19 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
   const colW = useTwoCols ? (W - 2 * mX - colGap) / 2 : W - 2 * mX;
   // Measure the widest date string so it never overflows into the event column
   const dateW = Math.max(...byDate.map(g => bold.widthOfTextAtSize(formatEventDate(g.date), ds))) + 5 * MM;
-  const textW = colW - dateW - 5 * MM;
+  const textW = Math.max(colW - dateW - 5 * MM, 30 * MM); // never let text column collapse
 
   // Date on the left, events on the right — same baseline for the first line,
   // matching the DOM flex-row layout
   const drawGroup = (g, x, yTop) => {
+    // Stop drawing if we've reached the bottom margin
+    if (yTop - ds < M_BOT) return M_BOT;
     const dateStr = formatEventDate(g.date);
     const dateY = yTop - ds; // baseline for the date and first event line
     page.drawText(dateStr, { x, y: dateY, size: ds, font: bold, color: TEAL });
     let evY = dateY; // events start at the same baseline as the date
     for (const ev of g.items) {
+      if (evY - es < M_BOT) break; // clip events that would go below the page
       const m = opts.show_time ? ev.title.match(/^(\d{2}:\d{2})\s+(.*)$/) : null;
       const time = m ? m[1] : "";
       const text = m ? m[2] : ev.title;
@@ -746,7 +749,9 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
       }
       const lines = wrapText(text, font, es, textW - (time ? bold.widthOfTextAtSize(time + " ", es) : 0));
       lines.forEach((ln, li) => {
-        page.drawText(ln, { x: tx, y: evY - li * es * 1.4, size: es, font });
+        if (evY - li * es * 1.4 - es >= M_BOT) {
+          page.drawText(ln, { x: tx, y: evY - li * es * 1.4, size: es, font });
+        }
       });
       evY -= Math.max(1, lines.length) * es * 1.4 + 1.5 * MM;
     }
@@ -790,12 +795,15 @@ async function downloadPdf(opts) {
   const doc = await PDFDocument.create();
   const fonts = await loadFonts(doc, fontPdfKey(opts.font_family));
   const range = monthRange();
+  // Always compute months fresh from the current range — don't rely on the
+  // global set by renderAll(), which may be stale if the form changed
+  const pdfMonths = expandMonths(range.start, range.end);
   if (opts.layout === "list") {
     if (opts.list_scope === "per_month") {
-      for (let i = 0; i < months.length; i++) {
-        const mRange = { start: months[i], end: months[i] };
-        const label = monthLabel(months[i], opts.title);
-        setStatus(`PDF: ${label} (${i + 1}/${months.length})…`);
+      for (let i = 0; i < pdfMonths.length; i++) {
+        const mRange = { start: pdfMonths[i], end: pdfMonths[i] };
+        const label = monthLabel(pdfMonths[i], opts.title);
+        setStatus(`PDF: ${label} (${i + 1}/${pdfMonths.length})…`);
         await drawListVector(doc, fonts, label, mRange, opts.paper, opts);
       }
     } else {
@@ -804,19 +812,19 @@ async function downloadPdf(opts) {
       await drawListVector(doc, fonts, label, range, opts.paper, opts);
     }
   } else {
-    for (let i = 0; i < months.length; i++) {
-      setStatus(`PDF: ${monthLabel(months[i], opts.title)} (${i + 1}/${months.length})…`);
-      await drawMonthVector(doc, fonts, months[i], monthLabel(months[i], opts.title), events, opts.paper, opts);
+    for (let i = 0; i < pdfMonths.length; i++) {
+      setStatus(`PDF: ${monthLabel(pdfMonths[i], opts.title)} (${i + 1}/${pdfMonths.length})…`);
+      await drawMonthVector(doc, fonts, pdfMonths[i], monthLabel(pdfMonths[i], opts.title), events, opts.paper, opts);
     }
   }
   const bytes = await doc.save();
   const label = opts.layout === "list"
     ? (opts.list_scope === "per_month"
-        ? (months.length === 1 ? monthLabel(months[0], opts.title)
-          : `${monthLabel(months[0], opts.title)} – ${monthLabel(months[months.length - 1], opts.title)}`)
+        ? (pdfMonths.length === 1 ? monthLabel(pdfMonths[0], opts.title)
+          : `${monthLabel(pdfMonths[0], opts.title)} – ${monthLabel(pdfMonths[pdfMonths.length - 1], opts.title)}`)
         : listRangeLabel(range, opts.title))
-    : (months.length === 1 ? monthLabel(months[0], opts.title)
-      : `${monthLabel(months[0], opts.title)} – ${monthLabel(months[months.length - 1], opts.title)}`);
+    : (pdfMonths.length === 1 ? monthLabel(pdfMonths[0], opts.title)
+      : `${monthLabel(pdfMonths[0], opts.title)} – ${monthLabel(pdfMonths[pdfMonths.length - 1], opts.title)}`);
   const fname = label.replace(/\s+/g, "_") + ".pdf";
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
