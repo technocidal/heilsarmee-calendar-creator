@@ -8,26 +8,24 @@ lists (PDF + JPG). Live at **https://ha-kalender.technocidal.com**.
 
 - **Two layouts**: month calendar (landscape) or event list (portrait, all
   months on one page or one page per month, auto 2-column with dynamic font
-  sizing to fit as many events as possible)
-- **Font picker**: curated fonts (DejaVu variants, Arial, Georgia, …) plus an
-  optional "show all system fonts" mode (Local Font Access API on Chromium,
-  canvas-based fallback elsewhere). System fonts work in JPG and print output;
-  vector PDF embeds matching DejaVu TTFs when available
-- **Output**: JPG (3× resolution via html-to-image), true vector PDF (pdf-lib,
-  selectable text, embedded fonts), or print dialog for system-font PDF
+  sizing)
+- **Font picker**: curated fonts plus an optional "show all system fonts" mode.
+  System fonts work in JPG and print output; vector PDF embeds matching fonts
+- **Output**: JPG, vector PDF (selectable text), or print dialog
 - **Paper formats**: A3 / A4
 
 ## How it works
 
 1. **Pick a corps** — all locations come from heilsarmee.de's official
    interactive-map API, or paste a custom event-list URL
-2. **Scrape** — the Vapor backend fetches the public event list server-side
-   (heilsarmee.de sends no CORS headers). Results are cached in **Valkey**
-   for 2 h (in-memory fallback without Valkey)
-3. **Render in your browser** — FullCalendar draws the calendar, and the
-   result is exported as JPG or vector PDF entirely client-side
+2. **Scrape** — the backend fetches the public event list server-side
+   (heilsarmee.de sends no CORS headers)
+3. **Render in your browser** — the result is exported as JPG or PDF
+   entirely client-side
 
-## Run locally
+## Development
+
+### Run locally
 
 ```bash
 cd webapp
@@ -45,20 +43,31 @@ is available for frontend-only testing:
 python3 mock_server.py   # serves on :8080
 ```
 
-## Deploy
+### Architecture
+
+- **Backend**: Vapor 5 (Swift) — thin proxy that scrapes heilsarmee.de event
+  lists (no CORS headers, so server-side) and serves static files. Results
+  cached in Valkey for 2 h (in-memory fallback). Runs on Linux in Docker
+  (`swift:6.4-jammy`).
+- **Frontend**: vanilla JS — FullCalendar for the month grid, html-to-image
+  for JPG capture (3× resolution), pdf-lib for vector PDF (embedded TTF fonts,
+  selectable text, exact A3/A4 page sizes). All rendering is client-side.
+- **Fonts**: the font picker uses the Local Font Access API on Chromium with
+  a canvas-measurement fallback elsewhere. Vector PDF embeds DejaVu TTFs
+  from CDN; system fonts only render in JPG/print output.
+- **List layout**: portrait pages, always 2-column, font size binary-searched
+  to fit the available page height (min 6pt). Print output suppresses browser
+  headers/footers via empty `@page` margin boxes.
+- **Print margins**: 8mm top / 10mm sides / 14mm bottom — beyond the ~4.2mm
+  worst-case printer hardware margin and the 13mm prepress minimum.
+
+### Deploy
 
 CI (`.github/workflows/ci.yml`) runs tests and publishes
 `ghcr.io/technocidal/ha-kalender` on every push (`latest` on main, semver on
 `v*.*.*` tags). On **ialmenos** the service runs behind Caddy
 (`ha-kalender.technocidal.com`) with Watchtower auto-updates; Valkey runs as a
 sidecar container. See `../infrastructure/ialmenos/`.
-
-## Print margins
-
-Pages use 8mm top / 10mm sides / 14mm bottom — safely beyond the ~4.2mm
-worst-case printer hardware margin (Brother/Epson specs) and the 13mm prepress
-minimum (IngramSpark), so nothing gets clipped on printouts. The print dialog
-output suppresses browser headers/footers via empty `@page` margin boxes.
 
 <a href="https://0rwx.com">
     <img src="https://0rwx.com/static/AI-W.png" width="44"/>
