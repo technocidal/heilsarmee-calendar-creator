@@ -2,7 +2,7 @@
 
 Webapp that turns the public event list of any Heilsarmee corps on
 [heilsarmee.de](https://www.heilsarmee.de) into print-ready calendars and event
-lists (PDF + JPG). Live at **https://ha-kalender.technocidal.com**.
+lists (PDF + JPG).
 
 ## Features
 
