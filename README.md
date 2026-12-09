@@ -61,10 +61,27 @@ python3 mock_server.py   # serves on :8080
 
 ### Deploy
 
-CI (`.github/workflows/ci.yml`) runs tests and publishes
-`ghcr.io/technocidal/ha-kalender` on every push (`latest` on main, semver on
-`v*.*.*` tags). The service runs behind Caddy with Watchtower auto-updates;
-Valkey runs as a sidecar container.
+A prebuilt image is published on every push:
+
+```bash
+# with Valkey cache (recommended)
+docker run -d -p 8080:8080 \
+  -e VALKEY_URL=redis://valkey:6379 \
+  --network ha-kalender \
+  ghcr.io/technocidal/ha-kalender
+
+docker run -d --name valkey --network ha-kalender valkey/valkey:8
+```
+
+Without Valkey the app falls back to an in-memory cache:
+
+```bash
+docker run -d -p 8080:8080 ghcr.io/technocidal/ha-kalender
+```
+
+Put a reverse proxy (Caddy, nginx, …) in front for HTTPS. CI
+(`.github/workflows/ci.yml`) builds and publishes `latest` on main and
+semver tags on `v*.*.*`.
 
 <a href="https://0rwx.com">
     <img src="https://0rwx.com/static/AI-W.png" width="44"/>
