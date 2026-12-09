@@ -101,6 +101,7 @@ function getOptions() {
     paper: $("paper").value,
     format: $("format").value,
     layout: $("layout").value,
+    list_scope: $("list_scope").value,
     show_time: $("show_time").checked,
     show_title: $("show_title").checked,
     title: $("title").value.trim() || null,
@@ -203,12 +204,15 @@ function populateCuratedFonts() {
 // Detect installed system fonts. queryLocalFonts() is Chromium-only; on other
 // browsers we fall back to a canvas-based probe of a small candidate list.
 async function detectSystemFonts() {
+  // Preferred: Local Font Access API (Chrome/Edge 103+)
   if ("queryLocalFonts" in window) {
     try {
       const fonts = await queryLocalFonts();
-      return [...new Set(fonts.map(f => f.family))].sort((a, b) => a.localeCompare(b, "de"));
+      const names = [...new Set(fonts.map(f => f.family))].sort((a, b) => a.localeCompare(b, "de"));
+      return names;
     } catch { /* permission denied or unsupported — fall through */ }
   }
+  // Fallback: canvas measurement probe against common font names
   const candidates = [
     "Arial","Helvetica","Helvetica Neue","Times New Roman","Times","Georgia","Courier New",
     "Verdana","Trebuchet MS","Comic Sans MS","Impact","Palatino","Garamond","Bookman",
@@ -216,10 +220,10 @@ async function detectSystemFonts() {
     "Segoe UI","Roboto","Open Sans","Lato","Montserrat","Inter","Noto Sans","Noto Serif",
     "Source Sans Pro","PT Sans","PT Serif","Ubuntu","Fira Sans","IBM Plex Sans",
     "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","System UI","San Francisco",
-    "SF Pro Text","SF Pro Display","Lucida Grande","Geneva",
-    "Palatino Linotype","Book Antiqua","MS Sans Serif","MS Serif",
+    "SF Pro Text","SF Pro Display","Helvetica Neue DeskInterface","Lucida Grande","Geneva",
+    "Palatino Linotype","Book Antiqua","MS Sans Serif","MS Serif","Wingdings","Symbol",
     "DejaVu Sans","DejaVu Serif","DejaVu Sans Mono","Liberation Sans","Liberation Serif",
-    "Liberation Mono","Noto Sans Mono","Charter","Optima","Futura",
+    "Liberation Mono","Noto Sans Mono","Noto Serif Display","Charter","Optima","Futura",
     "Century Gothic","Franklin Gothic","Gill Sans","Rockwell","Courier","Monaco","Andale Mono",
   ];
   const canvas = document.createElement("canvas");
@@ -248,10 +252,12 @@ async function populateSystemFonts() {
     if (names.length === 0) {
       const none = document.createElement("option");
       none.value = "";
-      none.textContent = "(Keine Systemschriftarten erkannt)";
+      none.textContent = "(Keine Systemschriftarten erkannt — Browser unterstützt es nicht)";
       fontSelect.appendChild(none);
     } else {
-      for (const name of names) addFontOption(name, name, `"${name}"`);
+      for (const name of names) {
+        addFontOption(name, name, `"${name}"`);
+      }
     }
   } catch {
     fontSelect.innerHTML = '<option value="">(Fehler beim Laden der Schriftarten)</option>';
@@ -261,9 +267,15 @@ async function populateSystemFonts() {
 }
 
 populateCuratedFonts();
+
 systemFontsCheckbox.addEventListener("change", () => {
   if (systemFontsCheckbox.checked) populateSystemFonts();
   else populateCuratedFonts();
+});
+
+// Show/hide the list scope dropdown based on layout selection
+$("layout").addEventListener("change", () => {
+  $("list_scope_field").classList.toggle("hidden", $("layout").value !== "list");
 });
 
 // ── Calendar rendering (client-side FullCalendar) ────────────────────────────
@@ -355,8 +367,10 @@ function escapeHtml(s) {
 
 // ── Helpers for list layout ──────────────────────────────────────────────────
 const GERMAN_WEEKDAYS_SHORT = ["So","Mo","Di","Mi","Do","Fr","Sa"];
+const GERMAN_WEEKDAYS_LONG = ["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"];
 
 function formatEventDate(isoDate) {
+  // isoDate: "2026-12-15" → "Di, 15.12.2026"
   const [y, m, d] = isoDate.split("-").map(Number);
   const dow = new Date(y, m - 1, d).getDay();
   return `${GERMAN_WEEKDAYS_SHORT[dow]}, ${String(d).padStart(2,"0")}.${String(m).padStart(2,"0")}.${y}`;
@@ -374,7 +388,7 @@ function listRangeLabel(range, customTitle) {
 function sortedEventsInRange(range) {
   const startKey = range.start + "-01";
   const [ey, em] = range.end.split("-").map(Number);
-  const endDate = new Date(ey, em, 0);
+  const endDate = new Date(ey, em, 0); // last day of end month
   const endKey = `${ey}-${String(em).padStart(2,"0")}-${String(endDate.getDate()).padStart(2,"0")}`;
   return events
     .filter(e => e.start.slice(0, 10) >= startKey && e.start.slice(0, 10) <= endKey)
@@ -397,6 +411,7 @@ function buildListEl(label, paper, opts, range, mode) {
   }
 
   const sorted = sortedEventsInRange(range);
+  // group by date
   const byDate = [];
   for (const ev of sorted) {
     const key = ev.start.slice(0, 10);
@@ -418,8 +433,10 @@ function buildListEl(label, paper, opts, range, mode) {
     return `<div class="list-date-row"><div class="list-date">${escapeHtml(dateStr)}</div><ul class="list-events">${itemsHtml}</ul></div>`;
   }).join("");
 
-  // Portrait pages are taller, so more date groups fit before switching to 2 columns
-  const useTwoCols = byDate.length > (paper === "A3" ? 35 : 28);
+  // Estimate if content fits on one column: portrait pages are taller,
+  // so more date groups fit before switching to 2 columns
+  const rowCount = byDate.length;
+  const useTwoCols = rowCount > (paper === "A3" ? 35 : 28);
 
   el.innerHTML = `
     ${titleHtml}
@@ -451,9 +468,18 @@ function renderAll(opts, range) {
   renderNodes = [];
   months = expandMonths(range.start, range.end);
   if (opts.layout === "list") {
-    const label = listRangeLabel(range, opts.title);
-    const node = buildListEl(label, opts.paper, opts, range, "px");
-    renderNodes.push({ month: range.start, label, node });
+    if (opts.list_scope === "per_month") {
+      for (const month of months) {
+        const mRange = { start: month, end: month };
+        const label = monthLabel(month, opts.title);
+        const node = buildListEl(label, opts.paper, opts, mRange, "px");
+        renderNodes.push({ month, label, node });
+      }
+    } else {
+      const label = listRangeLabel(range, opts.title);
+      const node = buildListEl(label, opts.paper, opts, range, "px");
+      renderNodes.push({ month: range.start, label, node });
+    }
   } else {
     const p = paperFor(opts.layout, opts.paper);
     for (const month of months) {
@@ -468,9 +494,9 @@ function renderAll(opts, range) {
 async function showPreview() {
   const gallery = $("preview-gallery");
   gallery.innerHTML = "";
-    const isList = $("layout").value === "list";
+  const isList = $("layout").value === "list";
   $("preview-count").textContent = isList
-    ? `(${renderNodes.length} Seite)`
+    ? `(${renderNodes.length} Seite${renderNodes.length > 1 ? "n" : ""})`
     : `(${renderNodes.length} Monat${renderNodes.length > 1 ? "e" : ""})`;
   for (const { label, node } of renderNodes) {
     setStatus(`Vorschau: ${label}…`);
@@ -663,6 +689,7 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
   const mX = M_X, mTop = M_TOP;
   let cursorY = H - mTop;
 
+  // title
   if (opts.show_title) {
     const ts = p.fontTitle;
     page.drawText(label, {
@@ -689,8 +716,12 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
     return;
   }
 
+  // decide 1 or 2 columns based on estimated height
   const ds = p.fontDay, es = p.fontEvent;
+  const rowH = ds * 1.4 + 2.5 * MM; // approx height per date group
+  const availH = cursorY - M_BOT;
   const useTwoCols = byDate.length > (paper === "A3" ? 35 : 28);
+
   const colGap = 10 * MM;
   const colW = useTwoCols ? (W - 2 * mX - colGap) / 2 : W - 2 * mX;
   const dateW = 38 * MM;
@@ -698,7 +729,8 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
 
   const drawGroup = (g, x, yTop) => {
     let y = yTop;
-    page.drawText(formatEventDate(g.date), { x, y: y - ds, size: ds, font: bold, color: TEAL });
+    const dateStr = formatEventDate(g.date);
+    page.drawText(dateStr, { x, y: y - ds, size: ds, font: bold, color: TEAL });
     let evY = y - ds - es - 3;
     for (const ev of g.items) {
       const m = opts.show_time ? ev.title.match(/^(\d{2}:\d{2})\s+(.*)$/) : null;
@@ -711,7 +743,7 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
       }
       const lines = wrapText(text, font, es, textW - (time ? bold.widthOfTextAtSize(time + " ", es) : 0));
       lines.forEach((ln, li) => {
-        page.drawText(ln, { x: tx, y: evY - li * es * 1.4, size: es, font });
+        page.drawText(ln, { x: tx + (li > 0 ? 0 : 0), y: evY - li * es * 1.35, size: es, font });
       });
       evY -= Math.max(1, lines.length) * es * 1.4 + 1.5 * MM;
     }
@@ -754,9 +786,18 @@ async function downloadPdf(opts) {
   const fonts = await loadFonts(doc, fontPdfKey(opts.font_family));
   const range = monthRange();
   if (opts.layout === "list") {
-    const label = listRangeLabel(range, opts.title);
-    setStatus(`PDF: ${label}…`);
-    await drawListVector(doc, fonts, label, range, opts.paper, opts);
+    if (opts.list_scope === "per_month") {
+      for (let i = 0; i < months.length; i++) {
+        const mRange = { start: months[i], end: months[i] };
+        const label = monthLabel(months[i], opts.title);
+        setStatus(`PDF: ${label} (${i + 1}/${months.length})…`);
+        await drawListVector(doc, fonts, label, mRange, opts.paper, opts);
+      }
+    } else {
+      const label = listRangeLabel(range, opts.title);
+      setStatus(`PDF: ${label}…`);
+      await drawListVector(doc, fonts, label, range, opts.paper, opts);
+    }
   } else {
     for (let i = 0; i < months.length; i++) {
       setStatus(`PDF: ${monthLabel(months[i], opts.title)} (${i + 1}/${months.length})…`);
@@ -765,7 +806,10 @@ async function downloadPdf(opts) {
   }
   const bytes = await doc.save();
   const label = opts.layout === "list"
-    ? listRangeLabel(range, opts.title)
+    ? (opts.list_scope === "per_month"
+        ? (months.length === 1 ? monthLabel(months[0], opts.title)
+          : `${monthLabel(months[0], opts.title)} – ${monthLabel(months[months.length - 1], opts.title)}`)
+        : listRangeLabel(range, opts.title))
     : (months.length === 1 ? monthLabel(months[0], opts.title)
       : `${monthLabel(months[0], opts.title)} – ${monthLabel(months[months.length - 1], opts.title)}`);
   const fname = label.replace(/\s+/g, "_") + ".pdf";
@@ -782,14 +826,27 @@ function printPdf(opts) {
   printRoot.innerHTML = "";
   const p = paperFor(opts.layout, opts.paper);
   const orientation = opts.layout === "list" ? "portrait" : "landscape";
+  // Explicitly empty all margin boxes to suppress browser header/footer
+  // (URL, date, page numbers) that some browsers add despite margin:0
   $("print-page-size").textContent =
-    `@page { size: ${opts.paper} ${orientation}; margin: 0; }` +
-    `@page { size: ${p.mmW}mm ${p.mmH}mm; margin: 0; }`;
+    `@page { size: ${p.mmW}mm ${p.mmH}mm; margin: 0;
+      @top-left { content: none; } @top-center { content: none; } @top-right { content: none; }
+      @bottom-left { content: none; } @bottom-center { content: none; } @bottom-right { content: none; }
+    }`;
   const range = monthRange();
   if (opts.layout === "list") {
-    const label = listRangeLabel(range, opts.title);
-    const page = buildListEl(label, opts.paper, opts, range, "mm");
-    page.classList.add("print-page");
+    if (opts.list_scope === "per_month") {
+      for (const month of months) {
+        const mRange = { start: month, end: month };
+        const label = monthLabel(month, opts.title);
+        const page = buildListEl(label, opts.paper, opts, mRange, "mm");
+        page.classList.add("print-page");
+      }
+    } else {
+      const label = listRangeLabel(range, opts.title);
+      const page = buildListEl(label, opts.paper, opts, range, "mm");
+      page.classList.add("print-page");
+    }
   } else {
     for (const month of months) {
       const label = monthLabel(month, opts.title);

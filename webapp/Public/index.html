@@ -70,6 +70,23 @@
         </div>
       </div>
 
+      <div class="row">
+        <div class="field">
+          <label for="layout">Layout</label>
+          <select id="layout">
+            <option value="calendar" selected>Monatskalender (quer)</option>
+            <option value="list">Terminliste (hochkant)</option>
+          </select>
+        </div>
+        <div class="field hidden" id="list_scope_field">
+          <label for="list_scope">Umfang</label>
+          <select id="list_scope">
+            <option value="all" selected>Alle Monate auf 1 Seite</option>
+            <option value="per_month">1 Seite pro Monat</option>
+          </select>
+        </div>
+      </div>
+
       <div class="field">
         <label for="title">Titel (optional)</label>
         <input type="text" id="title" placeholder="z.B. Dezember 2026">
@@ -82,16 +99,6 @@
         </div>
         <div class="field checkboxes" style="justify-content:flex-end;">
           <label><input type="checkbox" id="show_system_fonts"> Alle Systemschriftarten anzeigen</label>
-        </div>
-      </div>
-
-      <div class="row">
-        <div class="field">
-          <label for="layout">Layout</label>
-          <select id="layout">
-            <option value="calendar" selected>Monatskalender (quer)</option>
-            <option value="list">Terminliste (hochkant, 1 Seite)</option>
-          </select>
         </div>
       </div>
 
