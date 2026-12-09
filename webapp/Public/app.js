@@ -726,57 +726,48 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
   const colW = useTwoCols ? (W - 2 * mX - colGap) / 2 : W - 2 * mX;
   // Right-side safety buffer so wrapped text never touches the column edge
   const textPad = 3 * MM;
+  const textW = Math.max(colW - textPad, 30 * MM);
+  const evIndent = 4 * MM; // small indent for events under the date heading
 
-  // Date on the left, events on the right — same baseline for the first line,
-  // matching the DOM flex-row layout. dateW is computed per-column-set passed in.
-  const makeDrawGroup = (groups) => {
-    const dateW = Math.max(...groups.map(g => bold.widthOfTextAtSize(formatEventDate(g.date), ds))) + 5 * MM;
-    const textW = Math.max(colW - dateW - 5 * MM - textPad, 30 * MM);
-    return (g, x, yTop) => {
-      // Stop drawing if we've reached the bottom margin
-      if (yTop - ds < M_BOT) return M_BOT;
-      const dateStr = formatEventDate(g.date);
-      const dateY = yTop - ds;
-      page.drawText(dateStr, { x, y: dateY, size: ds, font: bold, color: TEAL });
-      let evY = dateY;
-      for (const ev of g.items) {
-        if (evY - es < M_BOT) break;
-        const m = opts.show_time ? ev.title.match(/^(\d{2}:\d{2})\s+(.*)$/) : null;
-        const time = m ? m[1] : "";
-        const text = m ? m[2] : ev.title;
-        let tx = x + dateW + 5 * MM;
-        const timeW = time ? bold.widthOfTextAtSize(time + " ", es) : 0;
-        if (time) {
-          page.drawText(time, { x: tx, y: evY, size: es, font: bold });
-          tx += timeW;
-        }
-        const lines = wrapText(text, font, es, textW - timeW);
-        lines.forEach((ln, li) => {
-          if (evY - li * es * 1.4 - es >= M_BOT) {
-            page.drawText(ln, { x: tx, y: evY - li * es * 1.4, size: es, font });
-          }
-        });
-        evY -= Math.max(1, lines.length) * es * 1.4 + 1.5 * MM;
+  // Stacked layout: date as a bold heading line, events below with full
+  // column width — better information density than side-by-side in narrow columns
+  const drawGroup = (g, x, yTop) => {
+    if (yTop - ds < M_BOT) return M_BOT;
+    const dateY = yTop - ds;
+    page.drawText(formatEventDate(g.date), { x, y: dateY, size: ds, font: bold, color: TEAL });
+    let evY = dateY - es - 2 * MM; // first event line below the date
+    for (const ev of g.items) {
+      if (evY - es < M_BOT) break;
+      const m = opts.show_time ? ev.title.match(/^(\d{2}:\d{2})\s+(.*)$/) : null;
+      const time = m ? m[1] : "";
+      const text = m ? m[2] : ev.title;
+      let tx = x + evIndent;
+      const timeW = time ? bold.widthOfTextAtSize(time + " ", es) : 0;
+      if (time) {
+        page.drawText(time, { x: tx, y: evY, size: es, font: bold });
+        tx += timeW;
       }
-      const groupH = Math.max(ds, g.items.length > 0 ? (dateY - evY) + es : ds) + 3.5 * MM;
-      return yTop - groupH;
-    };
+      const lines = wrapText(text, font, es, textW - evIndent - timeW);
+      lines.forEach((ln, li) => {
+        if (evY - li * es * 1.4 - es >= M_BOT) {
+          page.drawText(ln, { x: tx, y: evY - li * es * 1.4, size: es, font });
+        }
+      });
+      evY -= Math.max(1, lines.length) * es * 1.4 + 1.5 * MM;
+    }
+    const groupH = (dateY - evY) + es + 3.5 * MM;
+    return yTop - groupH;
   };
 
   if (useTwoCols) {
     const split = Math.ceil(byDate.length / 2);
-    const left = byDate.slice(0, split);
-    const right = byDate.slice(split);
-    const drawLeft = makeDrawGroup(left);
-    const drawRight = makeDrawGroup(right);
     let yL = cursorY;
-    for (const g of left) yL = drawLeft(g, mX, yL);
+    for (let i = 0; i < split; i++) yL = drawGroup(byDate[i], mX, yL);
     let yR = cursorY;
-    for (const g of right) yR = drawRight(g, mX + colW + colGap, yR);
+    for (let i = split; i < byDate.length; i++) yR = drawGroup(byDate[i], mX + colW + colGap, yR);
   } else {
-    const drawSingle = makeDrawGroup(byDate);
     let y = cursorY;
-    for (const g of byDate) y = drawSingle(g, mX, y);
+    for (const g of byDate) y = drawGroup(g, mX, y);
   }
 }
 
