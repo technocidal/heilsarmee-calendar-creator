@@ -19,17 +19,13 @@ lists (PDF + JPG). Live at **https://ha-kalender.technocidal.com**.
 
 ## How it works
 
-1. **Pick a corps** — all 46 locations come from heilsarmee.de's official
+1. **Pick a corps** — all locations come from heilsarmee.de's official
    interactive-map API, or paste a custom event-list URL
-2. **Scrape** — the Vapor 5 (Swift) backend fetches the paginated public event
-   list (heilsarmee.de sends no CORS headers, so this must happen server-side).
-   Results are cached in **Valkey** for 2 h (in-memory fallback without Valkey)
-3. **Render — in your browser**: FullCalendar draws the month calendar,
-   `html-to-image` produces the JPG, and pdf-lib draws a **true vector PDF**
-   (exact page size, embedded fonts, selectable text). No server-side
-   rendering, no Playwright
-
-The backend is a thin proxy + static file server; all rendering is client-side.
+2. **Scrape** — the Vapor backend fetches the public event list server-side
+   (heilsarmee.de sends no CORS headers). Results are cached in **Valkey**
+   for 2 h (in-memory fallback without Valkey)
+3. **Render in your browser** — FullCalendar draws the calendar, and the
+   result is exported as JPG or vector PDF entirely client-side
 
 ## Run locally
 
