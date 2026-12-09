@@ -63,9 +63,8 @@ python3 mock_server.py   # serves on :8080
 
 CI (`.github/workflows/ci.yml`) runs tests and publishes
 `ghcr.io/technocidal/ha-kalender` on every push (`latest` on main, semver on
-`v*.*.*` tags). On **ialmenos** the service runs behind Caddy
-(`ha-kalender.technocidal.com`) with Watchtower auto-updates; Valkey runs as a
-sidecar container. See `../infrastructure/ialmenos/`.
+`v*.*.*` tags). The service runs behind Caddy with Watchtower auto-updates;
+Valkey runs as a sidecar container.
 
 <a href="https://0rwx.com">
     <img src="https://0rwx.com/static/AI-W.png" width="44"/>
