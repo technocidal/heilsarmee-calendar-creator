@@ -36,13 +36,6 @@ swift run App serve --hostname 0.0.0.0 --port 8080
 
 Tests: `swift test` (in `webapp/`).
 
-A lightweight mock server (static files + sample API data, no Swift needed)
-is available for frontend-only testing:
-
-```bash
-python3 mock_server.py   # serves on :8080
-```
-
 ### Architecture
 
 - **Backend**: Vapor 5 (Swift) — thin proxy that scrapes heilsarmee.de event
