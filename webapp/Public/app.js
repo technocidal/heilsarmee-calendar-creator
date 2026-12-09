@@ -41,8 +41,8 @@ const PAPER = {
 // Portrait variants for the list layout — a list reads better top-to-bottom.
 // Font sizes are much larger since we have the full page height.
 const PAPER_PORTRAIT = {
-  A3: { w: 1123, h: 1587, mmW: 297, mmH: 420, fontTitle: 28, fontHeader: 16, fontDay: 20, fontEvent: 16 },
-  A4: { w: 794,  h: 1123, mmW: 210, mmH: 297, fontTitle: 22, fontHeader: 13, fontDay: 16, fontEvent: 13 },
+  A3: { w: 1123, h: 1587, mmW: 297, mmH: 420, fontTitle: 26, fontHeader: 15, fontDay: 18, fontEvent: 14 },
+  A4: { w: 794,  h: 1123, mmW: 210, mmH: 297, fontTitle: 18, fontHeader: 12, fontDay: 13, fontEvent: 10.5 },
 };
 // Resolve paper config based on layout
 function paperFor(layout, paper) {
@@ -434,9 +434,9 @@ function buildListEl(label, paper, opts, range, mode) {
   }).join("");
 
   // Estimate if content fits on one column: portrait pages are taller,
-  // so more date groups fit before switching to 2 columns
+  // 2 columns only on A3 portrait; A4 portrait is too narrow
   const rowCount = byDate.length;
-  const useTwoCols = rowCount > (paper === "A3" ? 35 : 28);
+  const useTwoCols = paper === "A3" && rowCount > 35;
 
   el.innerHTML = `
     ${titleHtml}
@@ -720,7 +720,9 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
   const ds = p.fontDay, es = p.fontEvent;
   const rowH = ds * 1.4 + 2.5 * MM; // approx height per date group
   const availH = cursorY - M_BOT;
-  const useTwoCols = byDate.length > (paper === "A3" ? 35 : 28);
+  // 2 columns only on A3 portrait (297mm wide); A4 portrait (210mm) is too
+  // narrow — each column would be ~90mm, making text unreadable
+  const useTwoCols = paper === "A3" && byDate.length > 35;
 
   const colGap = 10 * MM;
   const colW = useTwoCols ? (W - 2 * mX - colGap) / 2 : W - 2 * mX;
