@@ -724,7 +724,8 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
 
   const colGap = 10 * MM;
   const colW = useTwoCols ? (W - 2 * mX - colGap) / 2 : W - 2 * mX;
-  const dateW = 38 * MM;
+  // Measure the widest date string so it never overflows into the event column
+  const dateW = Math.max(...byDate.map(g => bold.widthOfTextAtSize(formatEventDate(g.date), ds))) + 5 * MM;
   const textW = colW - dateW - 5 * MM;
 
   // Date on the left, events on the right — same baseline for the first line,
