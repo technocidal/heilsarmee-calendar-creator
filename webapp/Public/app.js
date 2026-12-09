@@ -735,7 +735,7 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
     if (yTop - ds < M_BOT) return M_BOT;
     const dateY = yTop - ds;
     page.drawText(formatEventDate(g.date), { x, y: dateY, size: ds, font: bold, color: TEAL });
-    let evY = dateY - es - 2 * MM; // first event line below the date
+    let evY = dateY - es - 4 * MM; // first event line below the date
     for (const ev of g.items) {
       if (evY - es < M_BOT) break;
       const m = opts.show_time ? ev.title.match(/^(\d{2}:\d{2})\s+(.*)$/) : null;
