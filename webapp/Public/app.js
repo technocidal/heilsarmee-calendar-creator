@@ -727,11 +727,13 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
   const dateW = 38 * MM;
   const textW = colW - dateW - 5 * MM;
 
+  // Date on the left, events on the right — same baseline for the first line,
+  // matching the DOM flex-row layout
   const drawGroup = (g, x, yTop) => {
-    let y = yTop;
     const dateStr = formatEventDate(g.date);
-    page.drawText(dateStr, { x, y: y - ds, size: ds, font: bold, color: TEAL });
-    let evY = y - ds - es - 3;
+    const dateY = yTop - ds; // baseline for the date and first event line
+    page.drawText(dateStr, { x, y: dateY, size: ds, font: bold, color: TEAL });
+    let evY = dateY; // events start at the same baseline as the date
     for (const ev of g.items) {
       const m = opts.show_time ? ev.title.match(/^(\d{2}:\d{2})\s+(.*)$/) : null;
       const time = m ? m[1] : "";
@@ -743,11 +745,13 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
       }
       const lines = wrapText(text, font, es, textW - (time ? bold.widthOfTextAtSize(time + " ", es) : 0));
       lines.forEach((ln, li) => {
-        page.drawText(ln, { x: tx + (li > 0 ? 0 : 0), y: evY - li * es * 1.35, size: es, font });
+        page.drawText(ln, { x: tx, y: evY - li * es * 1.4, size: es, font });
       });
       evY -= Math.max(1, lines.length) * es * 1.4 + 1.5 * MM;
     }
-    return y - ds - g.items.length * (es * 1.4 + 1.5 * MM) - 3.5 * MM;
+    // Advance past the taller of date or events
+    const groupH = Math.max(ds, g.items.length > 0 ? (dateY - evY) + es : ds) + 3.5 * MM;
+    return yTop - groupH;
   };
 
   if (useTwoCols) {
