@@ -4,6 +4,35 @@ import fontkit from "https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/+esm";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 const GERMAN_MONTHS = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
+
+// Curated fonts shown by default. `pdf` key maps to a TTF pair we can embed in
+// vector PDF; null → fall back to DejaVu Sans for PDF (system font still used for JPG/print).
+const CURATED_FONTS = [
+  { label: "Standard (DejaVu Sans)", css: "'DejaVu Sans', sans-serif", pdf: "dejavu-sans" },
+  { label: "DejaVu Serif", css: "'DejaVu Serif', serif", pdf: "dejavu-serif" },
+  { label: "DejaVu Sans Mono", css: "'DejaVu Sans Mono', monospace", pdf: "dejavu-mono" },
+  { label: "Arial / Helvetica", css: "Arial, Helvetica, sans-serif", pdf: null },
+  { label: "Georgia", css: "Georgia, 'Times New Roman', serif", pdf: null },
+  { label: "Times New Roman", css: "'Times New Roman', Times, serif", pdf: null },
+  { label: "Courier New", css: "'Courier New', Courier, monospace", pdf: null },
+  { label: "Verdana", css: "Verdana, Geneva, sans-serif", pdf: null },
+  { label: "Trebuchet MS", css: "'Trebuchet MS', sans-serif", pdf: null },
+];
+// TTF URLs for vector PDF embedding (fontkit needs real TTF/OTF, not WOFF2)
+const PDF_FONT_URLS = {
+  "dejavu-sans": {
+    regular: "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans.ttf",
+    bold:    "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans-Bold.ttf",
+  },
+  "dejavu-serif": {
+    regular: "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSerif.ttf",
+    bold:    "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSerif-Bold.ttf",
+  },
+  "dejavu-mono": {
+    regular: "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSansMono.ttf",
+    bold:    "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSansMono-Bold.ttf",
+  },
+};
 // A3 landscape 420×297mm at 96dpi ≈ 1587×1123px; A4 landscape 297×210mm ≈ 1123×794px
 const PAPER = {
   A3: { w: 1587, h: 1123, mmW: 420, mmH: 297, fontTitle: 15, fontHeader: 10, fontDay: 11, fontEvent: 8  },
@@ -64,7 +93,24 @@ function getOptions() {
     show_time: $("show_time").checked,
     show_title: $("show_title").checked,
     title: $("title").value.trim() || null,
+    font_family: $("font_family").value || null,
   };
+}
+
+// Resolve the CSS font-family for rendering. Curated fonts store their full CSS
+// stack as the label; system fonts are the bare family name.
+function fontCssStack(fontLabel) {
+  if (!fontLabel) return null;
+  const curated = CURATED_FONTS.find(f => f.label === fontLabel);
+  if (curated) return curated.css;
+  return `"${fontLabel}", sans-serif`;
+}
+
+// Resolve the PDF font key for vector embedding, or null to use DejaVu fallback
+function fontPdfKey(fontLabel) {
+  if (!fontLabel) return "dejavu-sans";
+  const curated = CURATED_FONTS.find(f => f.label === fontLabel);
+  return curated?.pdf || null; // null → DejaVu fallback in loadFonts
 }
 
 function setStatus(msg, isError = false) {
@@ -124,6 +170,91 @@ corpsSelect.addEventListener("change", () => {
   if (!isCustom) $("site_url").value = corpsSelect.value;
 });
 
+// ── Font picker ──────────────────────────────────────────────────────────────
+const fontSelect = $("font_family");
+const systemFontsCheckbox = $("show_system_fonts");
+
+function addFontOption(value, label, style) {
+  const o = document.createElement("option");
+  o.value = value;
+  o.textContent = label;
+  if (style) o.style.fontFamily = style;
+  fontSelect.appendChild(o);
+}
+
+function populateCuratedFonts() {
+  fontSelect.innerHTML = "";
+  for (const f of CURATED_FONTS) {
+    addFontOption(f.label, f.label, f.css);
+  }
+}
+
+// Detect installed system fonts. queryLocalFonts() is Chromium-only; on other
+// browsers we fall back to a canvas-based probe of a small candidate list.
+async function detectSystemFonts() {
+  if ("queryLocalFonts" in window) {
+    try {
+      const fonts = await queryLocalFonts();
+      return [...new Set(fonts.map(f => f.family))].sort((a, b) => a.localeCompare(b, "de"));
+    } catch { /* permission denied or unsupported — fall through */ }
+  }
+  const candidates = [
+    "Arial","Helvetica","Helvetica Neue","Times New Roman","Times","Georgia","Courier New",
+    "Verdana","Trebuchet MS","Comic Sans MS","Impact","Palatino","Garamond","Bookman",
+    "Arial Black","Tahoma","Calibri","Cambria","Candara","Consolas","Constantia","Corbel",
+    "Segoe UI","Roboto","Open Sans","Lato","Montserrat","Inter","Noto Sans","Noto Serif",
+    "Source Sans Pro","PT Sans","PT Serif","Ubuntu","Fira Sans","IBM Plex Sans",
+    "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","System UI","San Francisco",
+    "SF Pro Text","SF Pro Display","Lucida Grande","Geneva",
+    "Palatino Linotype","Book Antiqua","MS Sans Serif","MS Serif",
+    "DejaVu Sans","DejaVu Serif","DejaVu Sans Mono","Liberation Sans","Liberation Serif",
+    "Liberation Mono","Noto Sans Mono","Charter","Optima","Futura",
+    "Century Gothic","Franklin Gothic","Gill Sans","Rockwell","Courier","Monaco","Andale Mono",
+  ];
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  const testText = "mmmmmmmmmmlliiiiii";
+  ctx.font = "72px monospace";
+  const baseline = ctx.measureText(testText).width;
+  const found = [];
+  for (const name of candidates) {
+    ctx.font = `72px "${name}", monospace`;
+    if (ctx.measureText(testText).width !== baseline) found.push(name);
+  }
+  return found;
+}
+
+async function populateSystemFonts() {
+  fontSelect.innerHTML = "";
+  const loading = document.createElement("option");
+  loading.value = "";
+  loading.textContent = "Lade Systemschriftarten…";
+  fontSelect.appendChild(loading);
+  fontSelect.disabled = true;
+  try {
+    const names = await detectSystemFonts();
+    fontSelect.innerHTML = "";
+    if (names.length === 0) {
+      const none = document.createElement("option");
+      none.value = "";
+      none.textContent = "(Keine Systemschriftarten erkannt)";
+      fontSelect.appendChild(none);
+    } else {
+      for (const name of names) addFontOption(name, name, `"${name}"`);
+    }
+  } catch {
+    fontSelect.innerHTML = '<option value="">(Fehler beim Laden der Schriftarten)</option>';
+  } finally {
+    fontSelect.disabled = false;
+  }
+}
+
+populateCuratedFonts();
+systemFontsCheckbox.addEventListener("change", () => {
+  if (systemFontsCheckbox.checked) populateSystemFonts();
+  else populateCuratedFonts();
+});
+
 // ── Calendar rendering (client-side FullCalendar) ────────────────────────────
 function buildCalendarEl(month, label, paper, opts, mode) {
   // mode: "px" → fixed pixel size for image capture; "mm" → mm size for print
@@ -144,10 +275,11 @@ function buildCalendarEl(month, label, paper, opts, mode) {
   el.innerHTML = `
     <h1 class="cal-title" ${opts.show_title ? "" : 'style="display:none"'}>${escapeHtml(label)}</h1>
     <div class="cal-mount"></div>`;
+  const fontStack = fontCssStack(opts.font_family);
   const style = document.createElement("style");
   style.textContent = `
     .cal-page { background:#fff; display:flex; flex-direction:column; padding:8mm 10mm 14mm; gap:1mm; box-sizing:border-box; overflow:hidden;
-                -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+                -webkit-print-color-adjust:exact; print-color-adjust:exact; ${fontStack ? `font-family:${fontStack};` : ""} }
     .cal-title { text-align:center; color:#c8102e; font-size:${p.fontTitle}pt; }
     .cal-mount { flex:1 1 auto; min-height:0; }
     .cal-page .fc-col-header-cell-cushion { font-weight:bold; font-size:${p.fontHeader}pt; }
@@ -409,25 +541,28 @@ async function drawMonthVector(pdfDoc, fonts, month, label, allEvents, paper, op
   }
 }
 
-let cachedFontBytes = null;
-async function loadFonts(doc) {
+const fontCache = {}; // pdfKey → {regular, bold} embedded fonts
+async function loadFonts(doc, pdfKey) {
   // embed real TTFs (full Unicode incl. umlauts) — standard Type1 fonts render
   // unreliably in some viewers and produce duplicate resources in pdf-lib
   doc.registerFontkit(fontkit);
-  cachedFontBytes ||= await Promise.all([
-    fetch("https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans.ttf").then(r => r.arrayBuffer()),
-    fetch("https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans-Bold.ttf").then(r => r.arrayBuffer()),
+  const key = pdfKey || "dejavu-sans";
+  if (fontCache[key]) return fontCache[key];
+  const urls = PDF_FONT_URLS[key] || PDF_FONT_URLS["dejavu-sans"];
+  const [reg, bold] = await Promise.all([
+    fetch(urls.regular).then(r => r.arrayBuffer()),
+    fetch(urls.bold).then(r => r.arrayBuffer()),
   ]);
-  const [reg, bold] = cachedFontBytes;
-  return {
+  fontCache[key] = {
     regular: await doc.embedFont(reg),
     bold: await doc.embedFont(bold),
   };
+  return fontCache[key];
 }
 
 async function downloadPdf(opts) {
   const doc = await PDFDocument.create();
-  const fonts = await loadFonts(doc);
+  const fonts = await loadFonts(doc, fontPdfKey(opts.font_family));
   for (let i = 0; i < months.length; i++) {
     setStatus(`PDF: ${monthLabel(months[i], opts.title)} (${i + 1}/${months.length})…`);
     await drawMonthVector(doc, fonts, months[i], monthLabel(months[i], opts.title), events, opts.paper, opts);
