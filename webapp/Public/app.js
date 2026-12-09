@@ -38,6 +38,16 @@ const PAPER = {
   A3: { w: 1587, h: 1123, mmW: 420, mmH: 297, fontTitle: 15, fontHeader: 10, fontDay: 11, fontEvent: 8  },
   A4: { w: 1123, h: 794,  mmW: 297, mmH: 210, fontTitle: 13, fontHeader: 8.5, fontDay: 9, fontEvent: 7 },
 };
+// Portrait variants for the list layout — a list reads better top-to-bottom.
+// Font sizes are much larger since we have the full page height.
+const PAPER_PORTRAIT = {
+  A3: { w: 1123, h: 1587, mmW: 297, mmH: 420, fontTitle: 28, fontHeader: 16, fontDay: 20, fontEvent: 16 },
+  A4: { w: 794,  h: 1123, mmW: 210, mmH: 297, fontTitle: 22, fontHeader: 13, fontDay: 16, fontEvent: 13 },
+};
+// Resolve paper config based on layout
+function paperFor(layout, paper) {
+  return layout === "list" ? PAPER_PORTRAIT[paper] : PAPER[paper];
+}
 const JPG_PIXEL_RATIO = 3;   // same 3× quality as before
 const PREVIEW_RATIO = 0.45;  // low-res preview images
 
@@ -90,6 +100,7 @@ function getOptions() {
     site_url: (corpsVal && corpsVal !== "__custom__") ? corpsVal : $("site_url").value.trim(),
     paper: $("paper").value,
     format: $("format").value,
+    layout: $("layout").value,
     show_time: $("show_time").checked,
     show_title: $("show_title").checked,
     title: $("title").value.trim() || null,
@@ -258,7 +269,7 @@ systemFontsCheckbox.addEventListener("change", () => {
 // ── Calendar rendering (client-side FullCalendar) ────────────────────────────
 function buildCalendarEl(month, label, paper, opts, mode) {
   // mode: "px" → fixed pixel size for image capture; "mm" → mm size for print
-  const p = PAPER[paper];
+  const p = paperFor(opts.layout, paper);
   const el = document.createElement("div");
   el.className = "cal-page";
   // attach to the document BEFORE cal.render() — FullCalendar measures the
@@ -342,17 +353,114 @@ function escapeHtml(s) {
   return s.replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 }
 
+// ── Helpers for list layout ──────────────────────────────────────────────────
+const GERMAN_WEEKDAYS_SHORT = ["So","Mo","Di","Mi","Do","Fr","Sa"];
+
+function formatEventDate(isoDate) {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const dow = new Date(y, m - 1, d).getDay();
+  return `${GERMAN_WEEKDAYS_SHORT[dow]}, ${String(d).padStart(2,"0")}.${String(m).padStart(2,"0")}.${y}`;
+}
+
+function listRangeLabel(range, customTitle) {
+  if (customTitle) return customTitle;
+  const [sy, sm] = range.start.split("-").map(Number);
+  const [ey, em] = range.end.split("-").map(Number);
+  const s = `${GERMAN_MONTHS[sm - 1]} ${sy}`;
+  const e = `${GERMAN_MONTHS[em - 1]} ${ey}`;
+  return s === e ? s : `${s} – ${e}`;
+}
+
+function sortedEventsInRange(range) {
+  const startKey = range.start + "-01";
+  const [ey, em] = range.end.split("-").map(Number);
+  const endDate = new Date(ey, em, 0);
+  const endKey = `${ey}-${String(em).padStart(2,"0")}-${String(endDate.getDate()).padStart(2,"0")}`;
+  return events
+    .filter(e => e.start.slice(0, 10) >= startKey && e.start.slice(0, 10) <= endKey)
+    .sort((a, b) => a.start.localeCompare(b.start));
+}
+
+// ── List layout: DOM rendering (for JPG capture & print) ────────────────────
+function buildListEl(label, paper, opts, range, mode) {
+  const p = paperFor("list", paper);
+  const el = document.createElement("div");
+  el.className = "cal-page list-page";
+  const host = mode === "px" ? $("render-root") : $("print-root");
+  host.appendChild(el);
+  if (mode === "px") {
+    el.style.width = p.w + "px";
+    el.style.height = p.h + "px";
+  } else {
+    el.style.width = p.mmW + "mm";
+    el.style.height = p.mmH + "mm";
+  }
+
+  const sorted = sortedEventsInRange(range);
+  const byDate = [];
+  for (const ev of sorted) {
+    const key = ev.start.slice(0, 10);
+    const last = byDate[byDate.length - 1];
+    if (last && last.date === key) last.items.push(ev);
+    else byDate.push({ date: key, items: [ev] });
+  }
+
+  const titleHtml = opts.show_title
+    ? `<h1 class="cal-title">${escapeHtml(label)}</h1>` : "";
+  const rowsHtml = byDate.map(g => {
+    const dateStr = formatEventDate(g.date);
+    const itemsHtml = g.items.map(ev => {
+      const m = opts.show_time ? ev.title.match(/^(\d{2}:\d{2})\s+(.*)$/) : null;
+      const time = m ? m[1] : "";
+      const text = m ? m[2] : ev.title;
+      return `<li><span class="ev-time">${escapeHtml(time)}</span>${escapeHtml(text)}</li>`;
+    }).join("");
+    return `<div class="list-date-row"><div class="list-date">${escapeHtml(dateStr)}</div><ul class="list-events">${itemsHtml}</ul></div>`;
+  }).join("");
+
+  // Portrait pages are taller, so more date groups fit before switching to 2 columns
+  const useTwoCols = byDate.length > (paper === "A3" ? 35 : 28);
+
+  el.innerHTML = `
+    ${titleHtml}
+    <div class="list-body ${useTwoCols ? "two-cols" : ""}">
+      ${rowsHtml || '<p class="list-empty">Keine Termine im gewählten Zeitraum.</p>'}
+    </div>`;
+  const fontStack = fontCssStack(opts.font_family);
+  const style = document.createElement("style");
+  style.textContent = `
+    .cal-page { background:#fff; display:flex; flex-direction:column; padding:8mm 10mm 14mm; box-sizing:border-box; overflow:hidden;
+                -webkit-print-color-adjust:exact; print-color-adjust:exact; ${fontStack ? `font-family:${fontStack};` : ""} }
+    .cal-title { text-align:center; color:#c8102e; font-size:${p.fontTitle}pt; margin-bottom:4mm; }
+    .list-body { flex:1 1 auto; overflow:hidden; }
+    .list-body.two-cols { column-count:2; column-gap:10mm; column-fill:balance; }
+    .list-date-row { display:flex; gap:5mm; margin-bottom:3.5mm; break-inside:avoid; }
+    .list-date { font-weight:bold; font-size:${p.fontDay}pt; color:#00486a; min-width:38mm; flex-shrink:0; }
+    .list-events { list-style:none; margin:0; padding:0; flex:1; }
+    .list-events li { font-size:${p.fontEvent}pt; margin-bottom:1.5mm; line-height:1.4; }
+    .list-events .ev-time { font-weight:bold; margin-right:2mm; }
+    .list-empty { font-size:${p.fontDay}pt; color:#6e6e73; text-align:center; margin-top:20mm; }`;
+  el.appendChild(style);
+  return el;
+}
+
 // ── Render all months offscreen at full res ──────────────────────────────────
 function renderAll(opts, range) {
   const root = $("render-root");
   root.innerHTML = "";
   renderNodes = [];
   months = expandMonths(range.start, range.end);
-  const p = PAPER[opts.paper];
-  for (const month of months) {
-    const label = monthLabel(month, opts.title);
-    const node = buildCalendarEl(month, label, opts.paper, opts, "px");
-    renderNodes.push({ month, label, node });
+  if (opts.layout === "list") {
+    const label = listRangeLabel(range, opts.title);
+    const node = buildListEl(label, opts.paper, opts, range, "px");
+    renderNodes.push({ month: range.start, label, node });
+  } else {
+    const p = paperFor(opts.layout, opts.paper);
+    for (const month of months) {
+      const label = monthLabel(month, opts.title);
+      const node = buildCalendarEl(month, label, opts.paper, opts, "px");
+      renderNodes.push({ month, label, node });
+    }
   }
 }
 
@@ -360,7 +468,10 @@ function renderAll(opts, range) {
 async function showPreview() {
   const gallery = $("preview-gallery");
   gallery.innerHTML = "";
-  $("preview-count").textContent = `(${renderNodes.length} Monat${renderNodes.length > 1 ? "e" : ""})`;
+    const isList = $("layout").value === "list";
+  $("preview-count").textContent = isList
+    ? `(${renderNodes.length} Seite)`
+    : `(${renderNodes.length} Monat${renderNodes.length > 1 ? "e" : ""})`;
   for (const { label, node } of renderNodes) {
     setStatus(`Vorschau: ${label}…`);
     const dataUrl = await toJpeg(node, { pixelRatio: PREVIEW_RATIO, quality: 0.9, backgroundColor: "#ffffff" });
@@ -432,7 +543,7 @@ function wrapText(text, font, size, maxWidth, firstLineMaxWidth) {
 }
 
 async function drawMonthVector(pdfDoc, fonts, month, label, allEvents, paper, opts) {
-  const p = PAPER[paper];
+  const p = paperFor(opts.layout, paper);
   const W = p.mmW * MM, H = p.mmH * MM;
   const page = pdfDoc.addPage([W, H]);
   const font = fonts.regular;
@@ -541,6 +652,84 @@ async function drawMonthVector(pdfDoc, fonts, month, label, allEvents, paper, op
   }
 }
 
+// ── Vector PDF: list layout (single page, 2 columns if needed) ──────────────
+async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
+  const p = paperFor("list", paper);
+  const W = p.mmW * MM, H = p.mmH * MM;
+  const page = pdfDoc.addPage([W, H]);
+  const font = fonts.regular;
+  const bold = fonts.bold;
+
+  const mX = M_X, mTop = M_TOP;
+  let cursorY = H - mTop;
+
+  if (opts.show_title) {
+    const ts = p.fontTitle;
+    page.drawText(label, {
+      x: (W - bold.widthOfTextAtSize(label, ts)) / 2,
+      y: cursorY - ts, size: ts, font: bold, color: RED,
+    });
+    cursorY -= ts + 4 * MM;
+  }
+
+  const sorted = sortedEventsInRange(range);
+  const byDate = [];
+  for (const ev of sorted) {
+    const key = ev.start.slice(0, 10);
+    const last = byDate[byDate.length - 1];
+    if (last && last.date === key) last.items.push(ev);
+    else byDate.push({ date: key, items: [ev] });
+  }
+
+  if (byDate.length === 0) {
+    page.drawText("Keine Termine im gewählten Zeitraum.", {
+      x: W / 2 - bold.widthOfTextAtSize("Keine Termine im gewählten Zeitraum.", p.fontDay) / 2,
+      y: H / 2, size: p.fontDay, font: bold, color: rgb(0.43, 0.43, 0.45),
+    });
+    return;
+  }
+
+  const ds = p.fontDay, es = p.fontEvent;
+  const useTwoCols = byDate.length > (paper === "A3" ? 35 : 28);
+  const colGap = 10 * MM;
+  const colW = useTwoCols ? (W - 2 * mX - colGap) / 2 : W - 2 * mX;
+  const dateW = 38 * MM;
+  const textW = colW - dateW - 5 * MM;
+
+  const drawGroup = (g, x, yTop) => {
+    let y = yTop;
+    page.drawText(formatEventDate(g.date), { x, y: y - ds, size: ds, font: bold, color: TEAL });
+    let evY = y - ds - es - 3;
+    for (const ev of g.items) {
+      const m = opts.show_time ? ev.title.match(/^(\d{2}:\d{2})\s+(.*)$/) : null;
+      const time = m ? m[1] : "";
+      const text = m ? m[2] : ev.title;
+      let tx = x + dateW + 5 * MM;
+      if (time) {
+        page.drawText(time, { x: tx, y: evY, size: es, font: bold });
+        tx += bold.widthOfTextAtSize(time + " ", es);
+      }
+      const lines = wrapText(text, font, es, textW - (time ? bold.widthOfTextAtSize(time + " ", es) : 0));
+      lines.forEach((ln, li) => {
+        page.drawText(ln, { x: tx, y: evY - li * es * 1.4, size: es, font });
+      });
+      evY -= Math.max(1, lines.length) * es * 1.4 + 1.5 * MM;
+    }
+    return y - ds - g.items.length * (es * 1.4 + 1.5 * MM) - 3.5 * MM;
+  };
+
+  if (useTwoCols) {
+    const split = Math.ceil(byDate.length / 2);
+    let yL = cursorY;
+    for (let i = 0; i < split; i++) yL = drawGroup(byDate[i], mX, yL);
+    let yR = cursorY;
+    for (let i = split; i < byDate.length; i++) yR = drawGroup(byDate[i], mX + colW + colGap, yR);
+  } else {
+    let y = cursorY;
+    for (const g of byDate) y = drawGroup(g, mX, y);
+  }
+}
+
 const fontCache = {}; // pdfKey → {regular, bold} embedded fonts
 async function loadFonts(doc, pdfKey) {
   // embed real TTFs (full Unicode incl. umlauts) — standard Type1 fonts render
@@ -563,14 +752,23 @@ async function loadFonts(doc, pdfKey) {
 async function downloadPdf(opts) {
   const doc = await PDFDocument.create();
   const fonts = await loadFonts(doc, fontPdfKey(opts.font_family));
-  for (let i = 0; i < months.length; i++) {
-    setStatus(`PDF: ${monthLabel(months[i], opts.title)} (${i + 1}/${months.length})…`);
-    await drawMonthVector(doc, fonts, months[i], monthLabel(months[i], opts.title), events, opts.paper, opts);
+  const range = monthRange();
+  if (opts.layout === "list") {
+    const label = listRangeLabel(range, opts.title);
+    setStatus(`PDF: ${label}…`);
+    await drawListVector(doc, fonts, label, range, opts.paper, opts);
+  } else {
+    for (let i = 0; i < months.length; i++) {
+      setStatus(`PDF: ${monthLabel(months[i], opts.title)} (${i + 1}/${months.length})…`);
+      await drawMonthVector(doc, fonts, months[i], monthLabel(months[i], opts.title), events, opts.paper, opts);
+    }
   }
   const bytes = await doc.save();
-  const fname = (months.length === 1 ? monthLabel(months[0], opts.title)
-    : `${monthLabel(months[0], opts.title)} – ${monthLabel(months[months.length - 1], opts.title)}`)
-    .replace(/\s+/g, "_") + ".pdf";
+  const label = opts.layout === "list"
+    ? listRangeLabel(range, opts.title)
+    : (months.length === 1 ? monthLabel(months[0], opts.title)
+      : `${monthLabel(months[0], opts.title)} – ${monthLabel(months[months.length - 1], opts.title)}`);
+  const fname = label.replace(/\s+/g, "_") + ".pdf";
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
   a.download = fname;
@@ -582,14 +780,22 @@ async function downloadPdf(opts) {
 function printPdf(opts) {
   const printRoot = $("print-root");
   printRoot.innerHTML = "";
-  const p = PAPER[opts.paper];
+  const p = paperFor(opts.layout, opts.paper);
+  const orientation = opts.layout === "list" ? "portrait" : "landscape";
   $("print-page-size").textContent =
-    `@page { size: ${opts.paper} landscape; margin: 0; }` +
+    `@page { size: ${opts.paper} ${orientation}; margin: 0; }` +
     `@page { size: ${p.mmW}mm ${p.mmH}mm; margin: 0; }`;
-  for (const month of months) {
-    const label = monthLabel(month, opts.title);
-    const page = buildCalendarEl(month, label, opts.paper, opts, "mm");
+  const range = monthRange();
+  if (opts.layout === "list") {
+    const label = listRangeLabel(range, opts.title);
+    const page = buildListEl(label, opts.paper, opts, range, "mm");
     page.classList.add("print-page");
+  } else {
+    for (const month of months) {
+      const label = monthLabel(month, opts.title);
+      const page = buildCalendarEl(month, label, opts.paper, opts, "mm");
+      page.classList.add("print-page");
+    }
   }
   setStatus("Druckdialog geöffnet — als PDF speichern…");
   setTimeout(() => window.print(), 300);
