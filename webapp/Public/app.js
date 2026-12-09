@@ -448,7 +448,7 @@ function buildListEl(label, paper, opts, range, mode) {
   style.textContent = `
     .cal-page { background:#fff; display:flex; flex-direction:column; padding:8mm 10mm 14mm; box-sizing:border-box; overflow:hidden;
                 -webkit-print-color-adjust:exact; print-color-adjust:exact; ${fontStack ? `font-family:${fontStack};` : ""} }
-    .cal-title { text-align:center; color:#c8102e; font-size:${p.fontTitle}pt; margin-bottom:4mm; }
+    .cal-title { text-align:center; color:#c8102e; font-size:${p.fontTitle}pt; margin-bottom:8mm; }
     .list-body { flex:1 1 auto; overflow:hidden; }
     .list-body.two-cols { column-count:2; column-gap:10mm; column-fill:balance; }
     .list-date-row { display:flex; gap:5mm; margin-bottom:3.5mm; break-inside:avoid; }
@@ -696,7 +696,7 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
       x: (W - bold.widthOfTextAtSize(label, ts)) / 2,
       y: cursorY - ts, size: ts, font: bold, color: RED,
     });
-    cursorY -= ts + 4 * MM;
+    cursorY -= ts + 8 * MM;
   }
 
   const sorted = sortedEventsInRange(range);
