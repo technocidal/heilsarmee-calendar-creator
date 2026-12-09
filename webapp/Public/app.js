@@ -44,6 +44,9 @@ const PAPER_PORTRAIT = {
   A3: { w: 1123, h: 1587, mmW: 297, mmH: 420, fontTitle: 26, fontHeader: 15, fontDay: 18, fontEvent: 14 },
   A4: { w: 794,  h: 1123, mmW: 210, mmH: 297, fontTitle: 18, fontHeader: 12, fontDay: 13, fontEvent: 10.5 },
 };
+// Minimum readable font sizes for the list layout (pt) — we shrink toward
+// these to fit as many events as possible on one page
+const LIST_FONT_MIN = { fontDay: 7, fontEvent: 6 };
 // Resolve paper config based on layout
 function paperFor(layout, paper) {
   return layout === "list" ? PAPER_PORTRAIT[paper] : PAPER[paper];
@@ -434,9 +437,9 @@ function buildListEl(label, paper, opts, range, mode) {
   }).join("");
 
   // Estimate if content fits on one column: portrait pages are taller,
-  // 2 columns only on A3 portrait; A4 portrait is too narrow
+  // Always 2 columns for maximum information density
   const rowCount = byDate.length;
-  const useTwoCols = paper === "A3" && rowCount > 35;
+  const useTwoCols = rowCount > 8; // only go single-column for very few events
 
   el.innerHTML = `
     ${titleHtml}
@@ -716,28 +719,55 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
     return;
   }
 
-  // decide 1 or 2 columns based on estimated height
-  const ds = p.fontDay, es = p.fontEvent;
-  const rowH = ds * 1.4 + 2.5 * MM; // approx height per date group
+  // Always use 2 columns for the list — maximizes information density.
+  // Dynamically shrink fonts so as many events as possible fit on one page.
   const availH = cursorY - M_BOT;
-  // 2 columns only on A3 portrait (297mm wide); A4 portrait (210mm) is too
-  // narrow — each column would be ~90mm, making text unreadable
-  const useTwoCols = paper === "A3" && byDate.length > 35;
+  const colGap = 8 * MM;
+  const colW = (W - 2 * mX - colGap) / 2;
+  const textPad = 2 * MM;
+  const evIndent = 3 * MM;
+  const groupGap = 2.5 * MM;
+  const lineSpacing = 1.25; // line-height multiplier
 
-  const colGap = 10 * MM;
-  const colW = useTwoCols ? (W - 2 * mX - colGap) / 2 : W - 2 * mX;
-  // Right-side safety buffer so wrapped text never touches the column edge
-  const textPad = 3 * MM;
-  const textW = Math.max(colW - textPad, 30 * MM);
-  const evIndent = 4 * MM; // small indent for events under the date heading
+  // Estimate total wrapped lines at a given event font size to pick a size that fits
+  function estimateLines(eventSize) {
+    const daySize = eventSize + 1.5;
+    const textWpt = colW - textPad - evIndent;
+    let total = 0;
+    for (const g of byDate) {
+      total += 1; // date header line
+      for (const ev of g.items) {
+        const m = opts.show_time ? ev.title.match(/^(\d{2}:\d{2})\s+(.*)$/) : null;
+        const timeW = m ? bold.widthOfTextAtSize(m[1] + " ", eventSize) : 0;
+        const lines = wrapText(m ? m[2] : ev.title, font, eventSize, textWpt - timeW);
+        total += Math.max(1, lines.length);
+      }
+      total += groupGap / (eventSize * lineSpacing); // gap as fractional lines
+    }
+    return total;
+  }
 
-  // Stacked layout: date as a bold heading line, events below with full
-  // column width — better information density than side-by-side in narrow columns
+  // Binary-search the largest event font size that fits in both columns
+  let lo = LIST_FONT_MIN.fontEvent, hi = p.fontEvent;
+  const cols = 2;
+  const linesPerCol = (total) => total / cols;
+  while (lo < hi) {
+    const mid = (lo + hi + 0.5) / 2; // round up
+    const estLines = estimateLines(mid);
+    const daySize = mid + 1.5;
+    const neededH = (estLines / cols) * mid * lineSpacing + byDate.length / cols * daySize * lineSpacing;
+    if (neededH <= availH) lo = mid; else hi = mid - 0.5;
+  }
+  const es = Math.max(lo, LIST_FONT_MIN.fontEvent);
+  const ds = Math.max(es + 1.5, LIST_FONT_MIN.fontDay);
+  const textW = Math.max(colW - textPad, 20 * MM);
+
+  // Stacked layout: date as bold heading, events below with full column width
   const drawGroup = (g, x, yTop) => {
     if (yTop - ds < M_BOT) return M_BOT;
     const dateY = yTop - ds;
     page.drawText(formatEventDate(g.date), { x, y: dateY, size: ds, font: bold, color: TEAL });
-    let evY = dateY - es - 4 * MM; // first event line below the date
+    let evY = dateY - es * lineSpacing - 1 * MM;
     for (const ev of g.items) {
       if (evY - es < M_BOT) break;
       const m = opts.show_time ? ev.title.match(/^(\d{2}:\d{2})\s+(.*)$/) : null;
@@ -751,26 +781,21 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
       }
       const lines = wrapText(text, font, es, textW - evIndent - timeW);
       lines.forEach((ln, li) => {
-        if (evY - li * es * 1.4 - es >= M_BOT) {
-          page.drawText(ln, { x: tx, y: evY - li * es * 1.4, size: es, font });
+        if (evY - li * es * lineSpacing - es >= M_BOT) {
+          page.drawText(ln, { x: tx, y: evY - li * es * lineSpacing, size: es, font });
         }
       });
-      evY -= Math.max(1, lines.length) * es * 1.4 + 1.5 * MM;
+      evY -= Math.max(1, lines.length) * es * lineSpacing + 1 * MM;
     }
-    const groupH = (dateY - evY) + es + 3.5 * MM;
+    const groupH = (dateY - evY) + es + groupGap;
     return yTop - groupH;
   };
 
-  if (useTwoCols) {
-    const split = Math.ceil(byDate.length / 2);
-    let yL = cursorY;
-    for (let i = 0; i < split; i++) yL = drawGroup(byDate[i], mX, yL);
-    let yR = cursorY;
-    for (let i = split; i < byDate.length; i++) yR = drawGroup(byDate[i], mX + colW + colGap, yR);
-  } else {
-    let y = cursorY;
-    for (const g of byDate) y = drawGroup(g, mX, y);
-  }
+  const split = Math.ceil(byDate.length / 2);
+  let yL = cursorY;
+  for (let i = 0; i < split; i++) yL = drawGroup(byDate[i], mX, yL);
+  let yR = cursorY;
+  for (let i = split; i < byDate.length; i++) yR = drawGroup(byDate[i], mX + colW + colGap, yR);
 }
 
 const fontCache = {}; // pdfKey → {regular, bold} embedded fonts
