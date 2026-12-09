@@ -58,8 +58,6 @@ python3 mock_server.py   # serves on :8080
 - **List layout**: portrait pages, always 2-column, font size binary-searched
   to fit the available page height (min 6pt). Print output suppresses browser
   headers/footers via empty `@page` margin boxes.
-- **Print margins**: 8mm top / 10mm sides / 14mm bottom — beyond the ~4.2mm
-  worst-case printer hardware margin and the 13mm prepress minimum.
 
 ### Deploy
 
