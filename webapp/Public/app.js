@@ -798,23 +798,28 @@ async function drawListVector(pdfDoc, fonts, label, range, paper, opts) {
   for (let i = split; i < byDate.length; i++) yR = drawGroup(byDate[i], mX + colW + colGap, yR);
 }
 
-const fontCache = {}; // pdfKey → {regular, bold} embedded fonts
+const fontByteCache = {}; // pdfKey → {regular: ArrayBuffer, bold: ArrayBuffer}
 async function loadFonts(doc, pdfKey) {
   // embed real TTFs (full Unicode incl. umlauts) — standard Type1 fonts render
   // unreliably in some viewers and produce duplicate resources in pdf-lib
   doc.registerFontkit(fontkit);
   const key = pdfKey || "dejavu-sans";
-  if (fontCache[key]) return fontCache[key];
-  const urls = PDF_FONT_URLS[key] || PDF_FONT_URLS["dejavu-sans"];
-  const [reg, bold] = await Promise.all([
-    fetch(urls.regular).then(r => r.arrayBuffer()),
-    fetch(urls.bold).then(r => r.arrayBuffer()),
-  ]);
-  fontCache[key] = {
-    regular: await doc.embedFont(reg),
+  // Cache raw font bytes, NOT embedded fonts — PDFEmbeddedFont objects are
+  // tied to their parent PDFDocument and render as garbage in a new document
+  // (especially in Firefox)
+  if (!fontByteCache[key]) {
+    const urls = PDF_FONT_URLS[key] || PDF_FONT_URLS["dejavu-sans"];
+    const [reg, bold] = await Promise.all([
+      fetch(urls.regular).then(r => r.arrayBuffer()),
+      fetch(urls.bold).then(r => r.arrayBuffer()),
+    ]);
+    fontByteCache[key] = { regular: reg, bold: bold };
+  }
+  const { regular, bold } = fontByteCache[key];
+  return {
+    regular: await doc.embedFont(regular),
     bold: await doc.embedFont(bold),
   };
-  return fontCache[key];
 }
 
 async function downloadPdf(opts) {
