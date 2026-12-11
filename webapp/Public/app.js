@@ -913,25 +913,25 @@ async function loadAndRender() {
   return opts;
 }
 
-$("preview-btn").addEventListener("click", async () => {
-  const btn = $("preview-btn");
-  btn.disabled = true;
+const previewBtn = $("preview-btn");
+if (previewBtn) previewBtn.addEventListener("click", async () => {
+  previewBtn.disabled = true;
   try {
     const opts = await loadAndRender();
     $("preview").classList.remove("hidden");
     await showPreview();
     $("download-row").classList.remove("hidden");
-    $("print-alt").classList.remove("hidden");
+    $("print-alt")?.classList.remove("hidden");
     const showPdf = opts.format !== "jpg";
     const showJpg = opts.format !== "pdf";
     $("jpg-btn").classList.toggle("hidden", !showJpg);
     $("pdf-btn").classList.toggle("hidden", !showPdf);
-    $("print-alt").classList.toggle("hidden", !showPdf);
+    $("print-alt")?.classList.toggle("hidden", !showPdf);
     setStatus("Vorschau bereit — JPG/PDF unten herunterladen.");
   } catch (err) {
     setStatus("❌ " + err.message, true);
   } finally {
-    btn.disabled = false;
+    previewBtn.disabled = false;
   }
 });
 
@@ -944,7 +944,7 @@ $("gen-form").addEventListener("submit", async (e) => {
     $("preview").classList.remove("hidden");
     await showPreview();
     $("download-row").classList.remove("hidden");
-    $("print-alt").classList.toggle("hidden", opts.format === "jpg");
+    $("print-alt")?.classList.toggle("hidden", opts.format === "jpg");
     $("jpg-btn").classList.toggle("hidden", opts.format === "pdf");
     $("pdf-btn").classList.toggle("hidden", opts.format === "jpg");
     setStatus("Fertig — unten herunterladen oder drucken.");
@@ -969,6 +969,6 @@ $("pdf-btn").addEventListener("click", async () => {
   finally { $("pdf-btn").disabled = false; }
 });
 
-$("print-btn").addEventListener("click", () => {
+$("print-btn")?.addEventListener("click", () => {
   printPdf(getOptions());
 });
