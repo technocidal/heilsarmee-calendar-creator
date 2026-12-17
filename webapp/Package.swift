@@ -11,6 +11,8 @@ let package = Package(
         .package(url: "https://github.com/vapor/vapor.git", exact: "5.0.0-beta.6"),
         .package(url: "https://github.com/valkey-io/valkey-swift.git", from: "1.6.0"),
         .package(url: "https://github.com/scinfu/SwiftSoup.git", from: "2.8.0"),
+        // Official MCP Swift SDK — stdio transport for local MCP clients
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.12.0"),
     ],
     targets: [
         .executableTarget(
@@ -19,6 +21,7 @@ let package = Package(
                 .product(name: "Vapor", package: "vapor"),
                 .product(name: "Valkey", package: "valkey-swift"),
                 .product(name: "SwiftSoup", package: "SwiftSoup"),
+                .product(name: "MCP", package: "swift-sdk"),
             ],
             swiftSettings: [
                 .enableExperimentalFeature("StrictConcurrency"),

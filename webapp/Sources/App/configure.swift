@@ -23,4 +23,7 @@ func configure(_ app: Application) async throws {
     }
 
     try routes(app)
+
+    // Initialize MCP HTTP server (endpoint mounted at /mcp in routes)
+    await MCPServer.setupHTTP(app: app)
 }

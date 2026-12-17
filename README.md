@@ -36,12 +36,48 @@ swift run App serve --hostname 0.0.0.0 --port 8080
 
 Tests: `swift test` (in `webapp/`).
 
+### MCP server
+
+The app speaks MCP (Model Context Protocol) on three transports:
+
+**stdio** (local MCP clients — Claude Desktop, pi, etc.):
+
+```bash
+swift run App mcp
+```
+
+**HTTP** (streamable HTTP, mounted at `/mcp` on the running web server):
+
+```
+POST http://localhost:8080/mcp
+```
+
+**WebMCP** (browser-integrated agents — Chrome 149+, Brave Leo, ChatGPT Desktop):
+the web page registers tools via `document.modelContext` (`webmcp.js`), reusing
+the exact same pdf-lib rendering pipeline as the UI — no duplicated logic.
+
+Tools (all three transports):
+
+- **`list_corps`** — all Heilsarmee corps with city, name, slug, and event-list URL (JSON)
+- **`get_events`** — scrape a corps event list by URL; args: `url` (required), `time` (optional bool)
+- **`generate_pdf`** — scrape events and generate a print-ready PDF; args: `url` (required), `corps`/`title`, `layout` (`list`|`calendar`), `paper` (`A4`|`A3`), `time` (bool), `start_month`/`end_month` (`YYYY-MM`, default: current month). Returns the PDF as an **embedded MCP resource** (blob, `application/pdf`) plus a **resource link** to a secret download URL (`/dl/<random token>`, served from the cache) and a text item with JSON metadata (`size_bytes`, `event_count`, `download_url`, `filename`).
+
+`generate_pdf` (stdio/HTTP) renders via a Node sidecar (`renderer-server.mjs`,
+started by `docker-entrypoint.sh`) that runs **`Public/pdf-render.mjs` — the exact
+same module the web UI uses** — so MCP output is pixel-identical to the web download.
+If the sidecar is unreachable (e.g. local `swift run App mcp` without Node), it
+falls back to the minimal pure-Swift PDF writer (`PDFWriter.swift`). The WebMCP
+`generate_pdf` delegates to the browser's renderer directly. Renderer URL and
+public base URL are configurable via `PDF_RENDERER_URL` (default
+`http://127.0.0.1:3001/render`) and `PUBLIC_URL`.
+
 ### Architecture
 
 - **Backend**: Vapor 5 (Swift) — thin proxy that scrapes heilsarmee.de event
   lists (no CORS headers, so server-side) and serves static files. Results
   cached in Valkey for 2 h (in-memory fallback). Runs on Linux in Docker
-  (`swift:6.4-jammy`).
+  (`swift:6.4-jammy`), alongside a Node 20 sidecar that renders MCP PDFs with the
+  shared `Public/pdf-render.mjs` module.
 - **Frontend**: vanilla JS — FullCalendar for the month grid, html-to-image
   for JPG capture (3× resolution), pdf-lib for vector PDF (embedded TTF fonts,
   selectable text, exact A3/A4 page sizes). All rendering is client-side.

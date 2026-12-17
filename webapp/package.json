@@ -1,0 +1,10 @@
+{
+  "name": "ha-kalender-renderer",
+  "private": true,
+  "type": "module",
+  "description": "Node sidecar that renders PDFs with Public/pdf-render.mjs — the exact code the web UI uses — so the MCP generate_pdf tool returns identical output.",
+  "dependencies": {
+    "pdf-lib": "1.17.1",
+    "@pdf-lib/fontkit": "1.1.1"
+  }
+}

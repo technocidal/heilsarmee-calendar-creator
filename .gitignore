@@ -288,3 +288,4 @@ output/
 *.pdf
 *.png
 .build/
+webapp/node_modules/
