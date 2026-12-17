@@ -119,10 +119,12 @@ enum MCPServer {
         guard let transport = httpTransport else {
             throw Abort(.internalServerError, reason: "MCP HTTP transport not initialized")
         }
+        // Vapor 5 streams request bodies — collect it before handing it to the MCP transport
+        let bodyData = try await req.body.collect(max: "1mb")
         let httpReq = MCP.HTTPRequest(
             method: req.method.rawValue,
             headers: Dictionary(uniqueKeysWithValues: req.headers.map { (String($0.name), $0.value) }),
-            body: req.body.data,
+            body: bodyData,
             path: req.url.path
         )
         let httpResp = await transport.handleRequest(httpReq)
