@@ -1,6 +1,7 @@
 import Foundation
 import HTTPTypes
 import MCP
+import NIOConcurrencyHelpers
 import Vapor
 
 /// MCP server exposing Heilsarmee corps directory, event scraping, and PDF generation.
@@ -101,22 +102,25 @@ enum MCPServer {
 
     // MARK: - HTTP transport (mounted in Vapor routes)
 
-    /// The shared HTTP transport + server for the web endpoint. Created once at app startup.
-    nonisolated(unsafe) static var httpTransport: StatefulHTTPServerTransport?
-    nonisolated(unsafe) static var httpServer: MCP.Server?
+    /// Factory for creating a fresh MCP Server per HTTP request.
+    /// In stateless mode, each request gets its own Server + transport so there
+    /// is no shared mutable state (no "already initialized" errors, no session
+    /// wedging after DELETE — the bug that affected the shared stateful transport).
+    private static let serverFactoryBox = NIOLockedValueBox<(@Sendable () async -> MCP.Server)?>(nil)
+    private static var serverFactory: (@Sendable () async -> MCP.Server)? {
+        get { serverFactoryBox.withLockedValue { $0 } }
+        set { serverFactoryBox.withLockedValue { $0 = newValue } }
+    }
 
     /// Initialize the HTTP MCP server. Call once from `configure(_:)`.
     static func setupHTTP(app: Application) async {
-        let server = await makeServer(httpClient: app.client)
-        let transport = StatefulHTTPServerTransport()
-        try? await server.start(transport: transport)
-        httpServer = server
-        httpTransport = transport
+        let client = app.client
+        serverFactory = { await makeServer(httpClient: client) }
     }
 
-    /// Vapor route handler for `/mcp` — bridges Vapor requests to the MCP HTTP transport.
+    /// Vapor route handler for `/mcp` — bridges Vapor requests to a fresh MCP transport.
     static func handleHTTPRequest(_ req: Vapor.Request) async throws -> Vapor.Response {
-        guard let transport = httpTransport else {
+        guard let factory = serverFactory else {
             throw Abort(.internalServerError, reason: "MCP HTTP transport not initialized")
         }
         // Vapor 5 streams request bodies — collect it before handing it to the MCP transport
@@ -127,6 +131,11 @@ enum MCPServer {
             body: bodyData,
             path: req.url.path
         )
+
+        // Fresh server + transport per request — fully stateless, concurrent-safe.
+        let server = await factory()
+        let transport = StatelessHTTPServerTransport()
+        try await server.start(transport: transport)
         let httpResp = await transport.handleRequest(httpReq)
 
         var headers = HTTPFields()
