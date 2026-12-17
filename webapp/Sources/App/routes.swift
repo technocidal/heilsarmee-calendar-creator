@@ -1,4 +1,5 @@
 import Foundation
+import HTTPTypes
 import Vapor
 
 func routes(_ app: Application) throws {

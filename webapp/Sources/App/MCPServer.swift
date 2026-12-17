@@ -1,4 +1,5 @@
 import Foundation
+import HTTPTypes
 import MCP
 import Vapor
 
@@ -41,7 +42,7 @@ enum MCPServer {
     /// Call the Node renderer sidecar (runs the same Public/pdf-render.mjs as the
     /// web UI) and return the PDF bytes + label. Throws if the sidecar is unreachable.
     private static func renderPdfViaService(
-        _ httpClient: Client,
+        _ httpClient: Vapor.Client,
         url: String,
         events: [HaEvent],
         opts: RenderOpts,
@@ -69,8 +70,8 @@ enum MCPServer {
 
     /// Build an MCP `Server` with all tools registered. The caller supplies the
     /// Vapor app's HTTP client for scraping (tools need it to fetch heilsarmee.de).
-    static func makeServer(httpClient: Client) async -> Server {
-        let server = Server(
+    static func makeServer(httpClient: Vapor.Client) async -> MCP.Server {
+        let server = MCP.Server(
             name: "Heilsarmee Kalender",
             version: "1.0.0",
             capabilities: .init(tools: .init(listChanged: false))
@@ -89,8 +90,8 @@ enum MCPServer {
 
     /// Run the MCP server over stdio. Blocks until the transport closes.
     static func runStdio() async throws {
-        let app = try await Application.make(.detect())
-        defer { Task { try? await app.asyncShutdown() } }
+        let app = try Application()
+        defer { Task { try? await app.shutdown() } }
 
         let server = await makeServer(httpClient: app.client)
         let transport = StdioTransport()
@@ -101,8 +102,8 @@ enum MCPServer {
     // MARK: - HTTP transport (mounted in Vapor routes)
 
     /// The shared HTTP transport + server for the web endpoint. Created once at app startup.
-    static var httpTransport: StatefulHTTPServerTransport?
-    static var httpServer: Server?
+    nonisolated(unsafe) static var httpTransport: StatefulHTTPServerTransport?
+    nonisolated(unsafe) static var httpServer: MCP.Server?
 
     /// Initialize the HTTP MCP server. Call once from `configure(_:)`.
     static func setupHTTP(app: Application) async {
@@ -114,7 +115,7 @@ enum MCPServer {
     }
 
     /// Vapor route handler for `/mcp` — bridges Vapor requests to the MCP HTTP transport.
-    static func handleHTTPRequest(_ req: Request) async throws -> Response {
+    static func handleHTTPRequest(_ req: Vapor.Request) async throws -> Vapor.Response {
         guard let transport = httpTransport else {
             throw Abort(.internalServerError, reason: "MCP HTTP transport not initialized")
         }
@@ -122,7 +123,7 @@ enum MCPServer {
             method: req.method.rawValue,
             headers: Dictionary(uniqueKeysWithValues: req.headers.map { (String($0.name), $0.value) }),
             body: req.body.data,
-            path: req.uri.path
+            path: req.url.path
         )
         let httpResp = await transport.handleRequest(httpReq)
 
@@ -130,7 +131,7 @@ enum MCPServer {
         for (k, v) in httpResp.headers {
             headers[.init(k)] = v
         }
-        let response = Response(status: .init(code: httpResp.statusCode), headers: headers)
+        let response = Vapor.Response(status: .init(code: httpResp.statusCode), headers: headers)
         switch httpResp {
         case .stream(let sseStream, _):
             response.headers[.contentType] = "text/event-stream"
@@ -151,8 +152,8 @@ enum MCPServer {
     // MARK: - Tool call dispatch
 
     private static func handleCall(
-        _ params: CallTool.Params,
-        httpClient: Client
+        _ params: CallTool.Parameters,
+        httpClient: Vapor.Client
     ) async -> CallTool.Result {
         do {
             switch params.name {
@@ -197,28 +198,10 @@ enum MCPServer {
                 let range = MonthRange(start: startMonth, end: endMonth)
                 let rendererURL = ProcessInfo.processInfo.environment["PDF_RENDERER_URL"] ?? "http://127.0.0.1:3001/render"
 
-                var pdfData: Data
-                var label: String
-                if let rendered = try? await renderPdfViaService(httpClient, url: rendererURL, events: events, opts: renderOpts, range: range) {
-                    // Primary path: same pdf-render.mjs code as the web UI (Node sidecar)
-                    pdfData = rendered.data
-                    label = rendered.label
-                } else {
-                    // Fallback: pure-Swift PDFWriter (e.g. local stdio MCP without the sidecar)
-                    let paper: PDFWriter.Paper
-                    switch (paperStr.uppercased(), layout.lowercased()) {
-                    case ("A3", "calendar"): paper = .a3Landscape
-                    case ("A4", "calendar"): paper = .a4Landscape
-                    case ("A3", _):          paper = .a3Portrait
-                    default:                   paper = .a4Portrait
-                    }
-                    if layout.lowercased() == "calendar", let firstMonth = events.first.map({ String($0.start.prefix(7)) }) {
-                        pdfData = PDFWriter.monthCalendarPDF(events: events, corpsName: corpsName, month: firstMonth, paper: paper)
-                    } else {
-                        pdfData = PDFWriter.eventListPDF(events: events, corpsName: corpsName, paper: paper, showTime: showTime)
-                    }
-                    label = corpsName
-                }
+                // Renders with the exact same pdf-render.mjs code as the web UI (Node sidecar)
+                let (pdfData, label) = try await renderPdfViaService(
+                    httpClient, url: rendererURL, events: events, opts: renderOpts, range: range
+                )
 
                 // Store the PDF and hand out a "secret" download URL (/dl/<random token>),
                 // plus the file itself as an embedded MCP resource.

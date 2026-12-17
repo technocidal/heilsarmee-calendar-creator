@@ -65,11 +65,10 @@ Tools (all three transports):
 `generate_pdf` (stdio/HTTP) renders via a Node sidecar (`renderer-server.mjs`,
 started by `docker-entrypoint.sh`) that runs **`Public/pdf-render.mjs` — the exact
 same module the web UI uses** — so MCP output is pixel-identical to the web download.
-If the sidecar is unreachable (e.g. local `swift run App mcp` without Node), it
-falls back to the minimal pure-Swift PDF writer (`PDFWriter.swift`). The WebMCP
-`generate_pdf` delegates to the browser's renderer directly. Renderer URL and
-public base URL are configurable via `PDF_RENDERER_URL` (default
-`http://127.0.0.1:3001/render`) and `PUBLIC_URL`.
+The WebMCP `generate_pdf` delegates to the browser's renderer directly. Renderer URL
+and public base URL are configurable via `PDF_RENDERER_URL` (default
+`http://127.0.0.1:3001/render`) and `PUBLIC_URL`. For local stdio use, run
+`node webapp/renderer-server.mjs` alongside `swift run App mcp`.
 
 ### Architecture
 
