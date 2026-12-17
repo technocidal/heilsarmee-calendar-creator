@@ -32,7 +32,7 @@ func routes(_ app: Application) throws {
         }
         var headers = HTTPFields()
         headers[.contentType] = "application/pdf"
-        headers[.init("Content-Disposition")] = "attachment; filename=\"\(stored.filename)\""
+        headers[.contentDisposition] = "attachment; filename=\"\(stored.filename)\""
         return Response(status: .ok, headers: headers, body: .init(data: data))
     }
 
@@ -55,13 +55,13 @@ func routes(_ app: Application) throws {
     }
 
     // MCP Streamable HTTP endpoint — POST/GET/DELETE /mcp
-    app.on(.POST, "mcp", body: .collect(maxSize: "1mb")) { req async throws -> Response in
+    app.on(.post, "mcp", maxBodySize: "1mb") { req async throws -> Response in
         try await MCPServer.handleHTTPRequest(req)
     }
-    app.on(.GET, "mcp") { req async throws -> Response in
+    app.on(.get, "mcp") { req async throws -> Response in
         try await MCPServer.handleHTTPRequest(req)
     }
-    app.on(.DELETE, "mcp") { req async throws -> Response in
+    app.on(.delete, "mcp") { req async throws -> Response in
         try await MCPServer.handleHTTPRequest(req)
     }
 }

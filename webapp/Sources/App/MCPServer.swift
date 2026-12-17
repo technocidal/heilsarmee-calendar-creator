@@ -58,7 +58,7 @@ enum MCPServer {
         guard let data = try await response.body.data() else {
             throw Abort(.badGateway, reason: "Leere Antwort vom PDF-Renderer.")
         }
-        let label = response.headers[.init("x-pdf-label")]?.removingPercentEncoding ?? "kalender"
+        let label = HTTPField.Name("x-pdf-label").flatMap { response.headers[$0] }?.removingPercentEncoding ?? "kalender"
         return (data, label)
     }
 
@@ -129,7 +129,9 @@ enum MCPServer {
 
         var headers = HTTPFields()
         for (k, v) in httpResp.headers {
-            headers[.init(k)] = v
+            if let name = HTTPField.Name(k) {
+                headers[name] = v
+            }
         }
         let response = Vapor.Response(status: .init(code: httpResp.statusCode), headers: headers)
         switch httpResp {
