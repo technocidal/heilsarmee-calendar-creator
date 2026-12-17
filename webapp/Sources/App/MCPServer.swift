@@ -18,7 +18,7 @@ enum MCPServer {
         let base64: String
     }
 
-    private struct RenderOpts: Codable, Sendable {
+    private struct RenderOpts: Content {
         let layout: String
         let paper: String
         let list_scope: String
@@ -28,12 +28,12 @@ enum MCPServer {
         let font_family: String?
     }
 
-    private struct MonthRange: Codable, Sendable {
+    private struct MonthRange: Content {
         let start: String
         let end: String
     }
 
-    private struct RenderRequest: Codable, Sendable {
+    private struct RenderRequest: Content {
         let events: [HaEvent]
         let opts: RenderOpts
         let range: MonthRange
@@ -133,7 +133,7 @@ enum MCPServer {
                 headers[name] = v
             }
         }
-        let response = Vapor.Response(status: .init(code: httpResp.statusCode), headers: headers)
+        var response = Vapor.Response(status: .init(code: httpResp.statusCode), headers: headers)
         switch httpResp {
         case .stream(let sseStream, _):
             response.headers[.contentType] = "text/event-stream"
