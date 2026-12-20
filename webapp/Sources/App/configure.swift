@@ -22,7 +22,9 @@ func configure(_ app: Application) async throws {
         let port = comps.port ?? 6379
         var clientConfig = ValkeyClientConfiguration()
         if let password = comps.password {
-            clientConfig.authentication = .init(username: comps.user ?? "default", password: password)
+            // redis://:pass@host yields user == "" — an empty username makes AUTH fail
+            let username = comps.user.flatMap { $0.isEmpty ? nil : $0 } ?? "default"
+            clientConfig.authentication = .init(username: username, password: password)
         }
         let client = ValkeyClient(.hostname(host, port: port), configuration: clientConfig)
         Task { await client.run() } // connection pool background process, lives for app lifetime
