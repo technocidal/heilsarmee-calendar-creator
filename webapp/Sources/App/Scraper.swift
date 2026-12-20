@@ -49,6 +49,9 @@ enum ScraperError: Error, AbortError {
 enum Scraper {
     static let corpsAPI = "https://www.heilsarmee.de/_interactive-map/index/6/16932/de"
 
+    /// The corps directory changes rarely, so cache it far longer than events.
+    static let corpsCacheTTL = 7 * 24 * 3600 // 7 days
+
     /// Split a full event-list URL into (base, path).
     static func parseSiteURL(_ url: String) throws -> (base: String, path: String) {
         var s = url.trimmingCharacters(in: .whitespaces)
@@ -71,7 +74,7 @@ enum Scraper {
     }
 
     static func fetchCorps(_ client: Client) async throws -> [Corps] {
-        if let cached: [Corps] = await Cache.shared.get("corps", as: [Corps].self) {
+        if let cached: [Corps] = await Cache.shared.get("corps", as: [Corps].self, ttl: corpsCacheTTL) {
             return cached
         }
         // The API needs Accept: application/json or it redirects to a .html page
@@ -91,7 +94,7 @@ enum Scraper {
                 url: "https://www.heilsarmee.de/\(slug)/termineveranstaltungen.html"
             )
         }.sorted { ($0.city.lowercased(), $0.name.lowercased()) < ($1.city.lowercased(), $1.name.lowercased()) }
-        await Cache.shared.set("corps", corps)
+        await Cache.shared.set("corps", corps, ttl: corpsCacheTTL)
         return corps
     }
 
