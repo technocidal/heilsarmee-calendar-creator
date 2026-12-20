@@ -32,6 +32,8 @@ cd webapp
 swift run App serve --hostname 0.0.0.0 --port 8080
 # optional: VALKEY_URL=redis://localhost:6379 for a shared cache
 # valkey: docker run -d -p 6379:6379 valkey/valkey:8
+# optional: LOG_LEVEL=debug to also log requests and routine startup details
+# (default threshold is info; warnings/errors are always shown)
 ```
 
 Tests: `swift test` (in `webapp/`).

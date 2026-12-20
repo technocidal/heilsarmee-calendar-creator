@@ -13,12 +13,18 @@ let package = Package(
         .package(url: "https://github.com/scinfu/SwiftSoup.git", from: "2.8.0"),
         // Official MCP Swift SDK — stdio transport for local MCP clients
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.12.0"),
+        // Direct deps so App can import the products (already in the graph via Vapor):
+        // Configuration (ConfigReader) + ConsoleLogger for LOG_LEVEL-aware logging
+        .package(url: "https://github.com/apple/swift-configuration.git", from: "1.6.0"),
+        .package(url: "https://github.com/vapor/console-kit.git", from: "5.0.0-beta"),
     ],
     targets: [
         .executableTarget(
             name: "App",
             dependencies: [
                 .product(name: "Vapor", package: "vapor"),
+                .product(name: "Configuration", package: "swift-configuration"),
+                .product(name: "ConsoleLogger", package: "console-kit"),
                 .product(name: "Valkey", package: "valkey-swift"),
                 .product(name: "SwiftSoup", package: "SwiftSoup"),
                 .product(name: "MCP", package: "swift-sdk"),

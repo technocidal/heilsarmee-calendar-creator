@@ -4,6 +4,11 @@ import Valkey
 import Vapor
 
 func configure(_ app: Application) async throws {
+    // Log all requests at .debug (visible with LOG_LEVEL=debug); routine request
+    // noise stays out of the default info threshold. ErrorMiddleware unchanged.
+    app.middleware = Middlewares()
+    app.middleware.use(RouteLoggingMiddleware(logLevel: .debug))
+    app.middleware.use(ErrorMiddleware.default(environment: app.environment))
     app.middleware.use(app.makeFileMiddleware())
 
     let logger = Logger(label: "ha-kalender")
@@ -16,10 +21,10 @@ func configure(_ app: Application) async throws {
         let client = ValkeyClient(.hostname(host, port: port))
         Task { await client.run() } // connection pool background process, lives for app lifetime
         Cache.shared = Cache(valkey: client, ttl: 7200)
-        logger.info("Cache: Valkey at \(host):\(port)")
+        logger.debug("Cache: Valkey at \(host):\(port)")
     } else {
         Cache.shared = Cache(valkey: nil, ttl: 7200)
-        logger.info("Cache: in-memory (VALKEY_URL not set)")
+        logger.debug("Cache: in-memory (VALKEY_URL not set)")
     }
 
     try routes(app)

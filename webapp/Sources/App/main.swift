@@ -1,3 +1,5 @@
+import Configuration
+import ConsoleLogger
 import Vapor
 
 @main
@@ -9,7 +11,15 @@ struct Entrypoint {
             return
         }
 
-        let app = try Application()
+        // Console logger honoring LOG_LEVEL (default threshold: info).
+        // Bootstrapped only on the server path — stdout is the MCP stdio channel.
+        let configReader = ConfigReader(providers: [
+            CommandLineArgumentsProvider(),
+            EnvironmentVariablesProvider(),
+        ])
+        ConsoleLogger.bootstrapWithConfigReader(config: configReader)
+
+        let app = try Application(configReader: configReader)
         do {
             try await configure(app)
             try await app.run()
