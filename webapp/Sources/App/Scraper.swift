@@ -62,12 +62,20 @@ enum Scraper {
         return ("\(scheme)://\(host)", u.path.isEmpty ? "/" : u.path)
     }
 
+    /// Hard cap on a single upstream request. The Flask predecessor used
+    /// `requests … timeout=15`; AHC's default has no read timeout, so without
+    /// this a hung heilsarmee.de response stalls /api/* (and the corps picker)
+    /// for the full client deadline instead of failing fast.
+    private static let upstreamTimeout: Duration = .seconds(15)
+
     private static func fetch(_ client: Client, _ url: String, query: [String: String] = [:], accept: String = "text/html, application/json") async throws -> String {
         var components = URLComponents(string: url)!
         if !query.isEmpty {
             components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
         }
-        let res = try await client.get(URI(string: components.string!), headers: [.accept: accept])
+        let res = try await client.get(URI(string: components.string!), headers: [.accept: accept]) { req in
+            req.timeout = upstreamTimeout
+        }
         guard res.status == .ok else { throw ScraperError.fetchFailed("HTTP \(res.status.code) für \(url)") }
         guard let text = try await res.body.string() else { throw ScraperError.fetchFailed("Leere Antwort von \(url)") }
         return text
