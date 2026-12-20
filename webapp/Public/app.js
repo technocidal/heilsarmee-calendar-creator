@@ -16,6 +16,12 @@ let renderNodes = [];  // [{month, label, node}] full-size offscreen nodes
 // ── DOM helpers ──────────────────────────────────────────────────────────────
 const $ = (id) => document.getElementById(id);
 
+// localStorage wrapper that never throws (private mode, quota, …)
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
 function fillSelect(sel, values, labels, selected) {
   sel.innerHTML = "";
   values.forEach((v, i) => {
@@ -93,18 +99,34 @@ fetch("/api/corps")
         : `${c.city} — ${cleaned}`;
       corpsSelect.appendChild(o);
     }
-    // preselect via ?corps=<slug> (e.g. ?corps=leipzig), default Leipzig
-    const wanted = new URLSearchParams(location.search).get("corps") || "leipzig";
-    const match = corps.find(c => c.slug === wanted) || corps.find(c => c.slug === "leipzig");
-    if (match) corpsSelect.value = match.url;
+    // preselect: ?corps=<slug> > last used (localStorage) > Leipzig.
+    // localStorage survives the page reloads mobile browsers do on app switch.
+    const wantedSlug = new URLSearchParams(location.search).get("corps");
+    const saved = store.get("corps_url");
+    let match = wantedSlug ? corps.find(c => c.slug === wantedSlug) : null;
+    if (!match && saved && saved !== "__custom__") match = corps.find(c => c.url === saved);
+    if (!match && saved !== "__custom__") match = corps.find(c => c.slug === "leipzig");
+    corpsSelect.value = match ? match.url : "__custom__";
+    if (!match) {
+      const savedUrl = store.get("site_url");
+      if (savedUrl) $("site_url").value = savedUrl;
+    }
+    $("custom_url_field").classList.toggle("hidden", corpsSelect.value !== "__custom__");
   })
   .catch(() => { corpsSelect.innerHTML = '<option value="__custom__">— Eigene URL eingeben —</option>'; });
 
 corpsSelect.addEventListener("change", () => {
   const isCustom = corpsSelect.value === "__custom__" || !corpsSelect.value;
   $("custom_url_field").classList.toggle("hidden", !isCustom);
-  if (!isCustom) $("site_url").value = corpsSelect.value;
+  if (!isCustom) {
+    $("site_url").value = corpsSelect.value;
+    store.set("corps_url", corpsSelect.value);
+  } else {
+    store.set("corps_url", "__custom__");
+  }
 });
+
+$("site_url").addEventListener("input", () => store.set("site_url", $("site_url").value));
 
 // ── Font picker ──────────────────────────────────────────────────────────────
 const fontSelect = $("font_family");
