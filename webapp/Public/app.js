@@ -16,12 +16,6 @@ let renderNodes = [];  // [{month, label, node}] full-size offscreen nodes
 // ── DOM helpers ──────────────────────────────────────────────────────────────
 const $ = (id) => document.getElementById(id);
 
-// localStorage wrapper that never throws (private mode, quota, …)
-const store = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
-};
-
 function fillSelect(sel, values, labels, selected) {
   sel.innerHTML = "";
   values.forEach((v, i) => {
@@ -79,54 +73,8 @@ function setStatus(msg, isError = false) {
   fillSelect($("end_month"), months, GERMAN_MONTHS, String(defM).padStart(2, "0"));
 }
 
-// ── Corps dropdown ───────────────────────────────────────────────────────────
-const corpsSelect = $("corps_select");
-fetch("/api/corps")
-  .then(r => r.json())
-  .then(corps => {
-    corpsSelect.innerHTML = "";
-    const custom = document.createElement("option");
-    custom.value = "__custom__";
-    custom.textContent = "— Eigene URL eingeben —";
-    corpsSelect.appendChild(custom);
-    for (const c of corps) {
-      const o = document.createElement("option");
-      o.value = c.url;
-      const cleaned = c.name.replace(/^(Gemeinde|Die Heilsarmee in)\s*/i, "").trim();
-      // avoid "Dresden — Dresden": if the name is just the city, show the city once
-      o.textContent = cleaned.toLowerCase() === c.city.toLowerCase()
-        ? c.city
-        : `${c.city} — ${cleaned}`;
-      corpsSelect.appendChild(o);
-    }
-    // preselect: ?corps=<slug> > last used (localStorage) > Leipzig.
-    // localStorage survives the page reloads mobile browsers do on app switch.
-    const wantedSlug = new URLSearchParams(location.search).get("corps");
-    const saved = store.get("corps_url");
-    let match = wantedSlug ? corps.find(c => c.slug === wantedSlug) : null;
-    if (!match && saved && saved !== "__custom__") match = corps.find(c => c.url === saved);
-    if (!match && saved !== "__custom__") match = corps.find(c => c.slug === "leipzig");
-    corpsSelect.value = match ? match.url : "__custom__";
-    if (!match) {
-      const savedUrl = store.get("site_url");
-      if (savedUrl) $("site_url").value = savedUrl;
-    }
-    $("custom_url_field").classList.toggle("hidden", corpsSelect.value !== "__custom__");
-  })
-  .catch(() => { corpsSelect.innerHTML = '<option value="__custom__">— Eigene URL eingeben —</option>'; });
-
-corpsSelect.addEventListener("change", () => {
-  const isCustom = corpsSelect.value === "__custom__" || !corpsSelect.value;
-  $("custom_url_field").classList.toggle("hidden", !isCustom);
-  if (!isCustom) {
-    $("site_url").value = corpsSelect.value;
-    store.set("corps_url", corpsSelect.value);
-  } else {
-    store.set("corps_url", "__custom__");
-  }
-});
-
-$("site_url").addEventListener("input", () => store.set("site_url", $("site_url").value));
+// ── Corps dropdown lives in corps.js (standalone classic script) so it also
+//    works when the CDN-backed module graph fails to load on mobile. ─────────
 
 // ── Font picker ──────────────────────────────────────────────────────────────
 const fontSelect = $("font_family");
