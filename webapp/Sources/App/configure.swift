@@ -13,12 +13,18 @@ func configure(_ app: Application) async throws {
 
     let logger = Logger(label: "ha-kalender")
 
-    // Valkey cache (VALKEY_URL, e.g. redis://valkey:6379); falls back to memory
+    // Valkey cache (VALKEY_URL, e.g. redis://:secret@valkey:6379); falls back to
+    // memory when unset. Credentials from the URL must be passed to the client —
+    // otherwise every command fails with NOAUTH and the cache silently no-ops.
     if let url = ProcessInfo.processInfo.environment["VALKEY_URL"], !url.isEmpty {
         let comps = URLComponents(string: url)!
         let host = comps.host ?? "localhost"
         let port = comps.port ?? 6379
-        let client = ValkeyClient(.hostname(host, port: port))
+        var clientConfig = ValkeyClientConfiguration()
+        if let password = comps.password {
+            clientConfig.authentication = .init(username: comps.user ?? "default", password: password)
+        }
+        let client = ValkeyClient(.hostname(host, port: port), configuration: clientConfig)
         Task { await client.run() } // connection pool background process, lives for app lifetime
         Cache.shared = Cache(valkey: client, ttl: 7200)
         logger.debug("Cache: Valkey at \(host):\(port)")
